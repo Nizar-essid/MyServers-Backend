@@ -1,5 +1,6 @@
 package com.myservers.backend.shop.services;
 
+import com.myservers.backend.security.auth.entities.Role;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.shop.entities.ShopAccess;
 import com.myservers.backend.shop.repositories.ShopAccessRepository;
@@ -27,7 +28,16 @@ public class ShopAccessService {
     private DtoService dtoService;
 
     public boolean hasShopAccess(User user) {
-        if (user == null || user.getUserGroups() == null || user.getUserGroups().isEmpty()) {
+        if (user == null) {
+            return false;
+        }
+
+        // Admins always have access to the shop, regardless of group membership
+        if (user.getRole() == Role.ADMIN) {
+            return true;
+        }
+
+        if (user.getUserGroups() == null || user.getUserGroups().isEmpty()) {
             return false;
         }
 

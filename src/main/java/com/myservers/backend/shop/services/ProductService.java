@@ -1,6 +1,7 @@
 package com.myservers.backend.shop.services;
 
 import com.myservers.backend.security.auth.entities.Admin;
+import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.servers.entities.Category;
 import com.myservers.backend.servers.entities.CategoryType;
 import com.myservers.backend.servers.services.CategoryService;
@@ -24,9 +25,20 @@ public class ProductService {
     @Autowired
     private CategoryService categoryService;
 
+    @Autowired
+    private ProductAccessService productAccessService;
+
     public List<ProductResponse> getAllActiveProducts() {
         return productRepository.findByIsActiveTrueAndIsAvailableTrueOrderByDateCreationDesc()
                 .stream()
+                .map(this::convertToResponse)
+                .collect(Collectors.toList());
+    }
+
+    public List<ProductResponse> getAllActiveProductsForUser(User user) {
+        return productRepository.findByIsActiveTrueAndIsAvailableTrueOrderByDateCreationDesc()
+                .stream()
+                .filter(product -> productAccessService.canUserAccessProduct(user, product.getId()))
                 .map(this::convertToResponse)
                 .collect(Collectors.toList());
     }

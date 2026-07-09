@@ -4,7 +4,9 @@ import com.myservers.backend.security.config.JwtService;
 import com.myservers.backend.servers.classes.GeneralResponse;
 import com.myservers.backend.shop.classes.ProductRequest;
 import com.myservers.backend.shop.classes.ProductResponse;
+import com.myservers.backend.shop.classes.ProductAccessGroupRequest;
 import com.myservers.backend.shop.services.ProductService;
+import com.myservers.backend.shop.services.ProductAccessService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -19,6 +21,7 @@ import java.util.List;
 public class ProductController {
 
     private final ProductService productService;
+    private final ProductAccessService productAccessService;
     private final JwtService jwtService;
 
     @GetMapping
@@ -112,6 +115,77 @@ public class ProductController {
             return GeneralResponse.builder()
                     .status(200L)
                     .result("Product deleted successfully")
+                    .build();
+        } catch (Exception e) {
+            return GeneralResponse.builder()
+                    .status(500L)
+                    .result("Error: " + e.getMessage())
+                    .build();
+        }
+    }
+
+    @GetMapping("/{productId}/access-groups")
+    public GeneralResponse getAccessGroups(@PathVariable Long productId) {
+        try {
+            var groups = productAccessService.getGroupsForProduct(productId);
+            return GeneralResponse.builder()
+                    .status(200L)
+                    .result("Success")
+                    .data(new ArrayList<>(groups))
+                    .build();
+        } catch (Exception e) {
+            return GeneralResponse.builder()
+                    .status(500L)
+                    .result("Error: " + e.getMessage())
+                    .build();
+        }
+    }
+
+    @PostMapping("/{productId}/access-groups")
+    public GeneralResponse createAccessGroup(@PathVariable Long productId, @RequestBody ProductAccessGroupRequest request) {
+        try {
+            var group = productAccessService.createGroup(productId, request);
+            ArrayList<Object> data = new ArrayList<>();
+            data.add(group);
+            return GeneralResponse.builder()
+                    .status(200L)
+                    .result("Access group created successfully")
+                    .data(data)
+                    .build();
+        } catch (Exception e) {
+            return GeneralResponse.builder()
+                    .status(500L)
+                    .result("Error: " + e.getMessage())
+                    .build();
+        }
+    }
+
+    @PostMapping("/access-groups/{groupId}")
+    public GeneralResponse updateAccessGroup(@PathVariable Long groupId, @RequestBody ProductAccessGroupRequest request) {
+        try {
+            var group = productAccessService.updateGroup(groupId, request);
+            ArrayList<Object> data = new ArrayList<>();
+            data.add(group);
+            return GeneralResponse.builder()
+                    .status(200L)
+                    .result("Access group updated successfully")
+                    .data(data)
+                    .build();
+        } catch (Exception e) {
+            return GeneralResponse.builder()
+                    .status(500L)
+                    .result("Error: " + e.getMessage())
+                    .build();
+        }
+    }
+
+    @DeleteMapping("/access-groups/{groupId}")
+    public GeneralResponse deleteAccessGroup(@PathVariable Long groupId) {
+        try {
+            productAccessService.deleteGroup(groupId);
+            return GeneralResponse.builder()
+                    .status(200L)
+                    .result("Access group deleted successfully")
                     .build();
         } catch (Exception e) {
             return GeneralResponse.builder()

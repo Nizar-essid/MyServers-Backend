@@ -28,9 +28,16 @@ public class QuoteRequestService {
     @Autowired
     private ProductService productService;
 
+    @Autowired
+    private ProductAccessService productAccessService;
+
     public QuoteRequestResponse createQuoteRequest(QuoteRequestRequest request, User user) {
         Product product = productRepository.findById(request.getProductId())
                 .orElseThrow(() -> new RuntimeException("Product not found"));
+
+        if (!productAccessService.canUserAccessProduct(user, product.getId())) {
+            throw new RuntimeException("Access denied to this product");
+        }
 
         QuoteRequest quoteRequest = QuoteRequest.builder()
                 .product(product)

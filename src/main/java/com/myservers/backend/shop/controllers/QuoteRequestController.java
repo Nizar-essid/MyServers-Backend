@@ -6,6 +6,7 @@ import com.myservers.backend.shop.classes.QuoteRequestRequest;
 import com.myservers.backend.shop.classes.QuoteRequestResponse;
 import com.myservers.backend.shop.entities.QuoteRequestStatus;
 import com.myservers.backend.shop.services.QuoteRequestService;
+import com.myservers.backend.shop.services.ShopAccessService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
@@ -20,11 +21,18 @@ public class QuoteRequestController {
 
     private final QuoteRequestService quoteRequestService;
     private final JwtService jwtService;
+    private final ShopAccessService shopAccessService;
 
     @PostMapping(value = "/quote-request", consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse createQuoteRequest(@RequestBody QuoteRequestRequest request) {
         try {
             com.myservers.backend.security.auth.entities.User user = jwtService.getUser();
+            if (!shopAccessService.hasShopAccess(user)) {
+                return GeneralResponse.builder()
+                        .status(403L)
+                        .result("Shop access denied")
+                        .build();
+            }
             QuoteRequestResponse quoteRequest = quoteRequestService.createQuoteRequest(request, user);
             ArrayList<Object> data = new ArrayList<>();
             data.add(quoteRequest);
@@ -80,6 +88,12 @@ public class QuoteRequestController {
     public GeneralResponse getMyQuoteRequests() {
         try {
             com.myservers.backend.security.auth.entities.User user = jwtService.getUser();
+            if (!shopAccessService.hasShopAccess(user)) {
+                return GeneralResponse.builder()
+                        .status(403L)
+                        .result("Shop access denied")
+                        .build();
+            }
             java.util.List<QuoteRequestResponse> requests = quoteRequestService.getQuoteRequestsByUser(user.getId());
             return GeneralResponse.builder()
                     .status(200L)

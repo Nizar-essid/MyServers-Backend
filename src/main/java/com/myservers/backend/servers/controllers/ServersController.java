@@ -58,6 +58,9 @@ public class ServersController {
     private VerificationCodeService verificationCodeService;
     @Autowired
     private SubscriptionRepository subscriptionRepository;
+
+    @Autowired
+    private com.myservers.backend.servers.services.ServerAccessService serverAccessService;
     @Autowired
     private SubscriptionService subscriptionService;
     @Autowired
@@ -77,7 +80,14 @@ public class ServersController {
     @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_servers")
     public AllServersRequestResponse getAllServers() {
-//        System.out.println("get_servers");
+        User user = authService.getUser();
+        if (!serverAccessService.hasServerAccess(user)) {
+            return AllServersRequestResponse.builder()
+                    .status(403)
+                    .message("Server access denied")
+                    .data(new ArrayList<>())
+                    .build();
+        }
         var servers = new ArrayList<AllServersResponse>();
         serversService.getAllServers().forEach(server -> {
             var serverResponse = AllServersResponse.builder()
@@ -132,12 +142,36 @@ public class ServersController {
     }
 
     @CrossOrigin(origins = "*", exposedHeaders = "**")
+    @GetMapping("/check-access")
+    public GeneralResponse checkServersAccess() {
+        try {
+            User user = authService.getUser();
+            boolean hasAccess = serverAccessService.hasServerAccess(user);
+            GeneralResponse response = GeneralResponse.builder()
+                    .status(200L)
+                    .result("Success")
+                    .build();
+            response.setTrueFalse(hasAccess);
+            return response;
+        } catch (Exception e) {
+            return GeneralResponse.builder()
+                    .status(500L)
+                    .result("Error: " + e.getMessage())
+                    .build();
+        }
+    }
+
+    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/buy_code")
     public GeneralResponse buyCode(@RequestBody Map<String, Object> requestBody) {
+        User user = authService.getUser();
+        if (!serverAccessService.hasServerAccess(user)) {
+            return serverAccessDeniedResponse();
+        }
+
         Integer server_id = (Integer) requestBody.get("server_id");
         Integer duration = (Integer) requestBody.get("duration");
         Integer price = (Integer) requestBody.get("price");
-        User user = authService.getUser();
 
         Server server = serversService.getServer(Long.valueOf(server_id)).orElseThrow(
                 () -> new ApiRequestException("Server does not exist", HttpStatus.NOT_FOUND)
@@ -542,12 +576,25 @@ if(user.getBalance()<payable)
         return 10 + random.nextInt(90); // Generates a number between 10 and 99
     }
 
+    private GeneralResponse serverAccessDeniedResponse() {
+        return GeneralResponse.builder()
+                .status(403L)
+                .result("Server access denied")
+                .trueFalse(false)
+                .build();
+    }
+
     // ==================== ON-DEMAND ENDPOINTS ====================
 
     @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/create_on_demand_request")
     public GeneralResponse createOnDemandRequest(@RequestBody Map<String, Object> requestBody) {
         try {
+            User user = authService.getUser();
+            if (!serverAccessService.hasServerAccess(user)) {
+                return serverAccessDeniedResponse();
+            }
+
             Long serverId = Long.valueOf(requestBody.get("serverId").toString());
             String macAddress = (String) requestBody.get("macAddress");
             String deviceKey = (String) requestBody.get("deviceKey");
@@ -558,8 +605,6 @@ if(user.getBalance()<payable)
             if (requestBody.containsKey("priceAfterDiscount") && requestBody.get("priceAfterDiscount") != null) {
                 priceAfterDiscount = Float.valueOf(requestBody.get("priceAfterDiscount").toString());
             }
-
-            User user = authService.getUser();
 
             GeneralResponse response = onDemandRequestService.createOnDemandRequest(user, serverId, macAddress, deviceKey, durationMonths, priceAfterDiscount);
 
@@ -598,6 +643,10 @@ if(user.getBalance()<payable)
     public GeneralResponse getMyOnDemandRequests() {
         try {
             User user = authService.getUser();
+            if (!serverAccessService.hasServerAccess(user)) {
+                return serverAccessDeniedResponse();
+            }
+
             List<OnDemandRequestResponse> requests = onDemandRequestService.getUserRequests(user.getId().longValue());
 
             return GeneralResponse.builder()
@@ -620,10 +669,13 @@ if(user.getBalance()<payable)
     @PostMapping("/cancel_on_demand_request")
     public GeneralResponse cancelOnDemandRequest(@RequestBody Map<String, Object> requestBody) {
         try {
+            User user = authService.getUser();
+            if (!serverAccessService.hasServerAccess(user)) {
+                return serverAccessDeniedResponse();
+            }
+
             Long requestId = Long.valueOf(requestBody.get("requestId").toString());
             String cancellationReason = (String) requestBody.get("cancellationReason");
-
-            User user = authService.getUser();
 
             GeneralResponse response = onDemandRequestService.cancelOnDemandRequest(requestId, cancellationReason, user);
 

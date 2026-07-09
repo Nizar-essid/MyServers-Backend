@@ -32,7 +32,7 @@ public class ShopController {
                         .build();
             }
 
-            java.util.List<ProductResponse> products = productService.getAllActiveProducts();
+            java.util.List<ProductResponse> products = productService.getAllActiveProductsForUser(user);
             return GeneralResponse.builder()
                     .status(200L)
                     .result("Success")
