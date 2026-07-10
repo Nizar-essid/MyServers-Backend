@@ -17,7 +17,7 @@ public class GeneralResponse {
     private Long status;
     private String result;
 private Boolean trueFalse=true;
-private ArrayList<Object> data;
+    private Object data;
 private List<UserResponse> dataUsers;
     private Map<String, Object> dataMap;
     private Object singleData;

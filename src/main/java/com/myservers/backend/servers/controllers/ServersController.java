@@ -13,6 +13,7 @@ import com.myservers.backend.servers.repositories.CodeRepository;
 import com.myservers.backend.servers.repositories.SubscriptionRepository;
 import com.myservers.backend.servers.responsesDataType.AllServersRequestResponse;
 import com.myservers.backend.servers.services.CodesService;
+import com.myservers.backend.servers.services.ServerAccessRestrictionService;
 import com.myservers.backend.servers.services.ServersService;
 import com.myservers.backend.servers.services.SubscriptionService;
 import com.myservers.backend.servers.services.VerificationCodeService;
@@ -61,6 +62,9 @@ public class ServersController {
 
     @Autowired
     private com.myservers.backend.servers.services.ServerAccessService serverAccessService;
+
+    @Autowired
+    private ServerAccessRestrictionService serverAccessRestrictionService;
     @Autowired
     private SubscriptionService subscriptionService;
     @Autowired
@@ -131,7 +135,9 @@ public class ServersController {
             }
 
             serverResponse.setCodes(codes);
-            servers.add(serverResponse);
+            if (serverAccessRestrictionService.hasServerAccessForUser(user, server.getId())) {
+                servers.add(serverResponse);
+            }
 
         });
         return AllServersRequestResponse.builder()
@@ -176,6 +182,10 @@ public class ServersController {
         Server server = serversService.getServer(Long.valueOf(server_id)).orElseThrow(
                 () -> new ApiRequestException("Server does not exist", HttpStatus.NOT_FOUND)
         );
+        if (!serverAccessRestrictionService.hasServerAccessForUser(user, server.getId())) {
+            return serverAccessDeniedResponse();
+        }
+
         var code = codesService.getAvailableCodeBySpecifications(Math.toIntExact(server.getId()), duration, price).orElseThrow(
                 () -> new ApiRequestException("No available code Found", HttpStatus.NOT_FOUND)
         );

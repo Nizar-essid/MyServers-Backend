@@ -44,6 +44,7 @@ public class SecurityConfiguration {
         .requestMatchers("api/v1/demo/**").hasAuthority("ADMIN")
         .requestMatchers("api/v1/servers/basic/**").hasAnyAuthority("ADMIN","USER")
         .requestMatchers("api/v1/servers/admin/**").hasAuthority("ADMIN")
+        .requestMatchers("api/v1/shop/admin/**").hasAuthority("ADMIN")
         .requestMatchers("api/v1/statistics/admin/**").hasAnyAuthority("ADMIN","USER").anyRequest().authenticated()
       )
       .sessionManagement(sess -> sess.sessionCreationPolicy(SessionCreationPolicy.STATELESS))

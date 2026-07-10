@@ -6,6 +6,7 @@ import com.myservers.backend.security.auth.repositories.UserRepository;
 import com.myservers.backend.shop.classes.ProductAccessGroupRequest;
 import com.myservers.backend.shop.classes.ProductAccessGroupResponse;
 import com.myservers.backend.shop.classes.ProductAccessUserSummary;
+import com.myservers.backend.shop.services.ProductAccessRestrictionService;
 import com.myservers.backend.shop.entities.Product;
 import com.myservers.backend.shop.entities.ProductAccessGroup;
 import com.myservers.backend.shop.entities.ProductAccessGroupUser;
@@ -36,6 +37,9 @@ public class ProductAccessService {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private ProductAccessRestrictionService productAccessRestrictionService;
+
     /**
      * Admins always have access.
      * Products without access groups are visible to all shop users.
@@ -47,6 +51,9 @@ public class ProductAccessService {
         }
         if (user.getRole() == Role.ADMIN) {
             return true;
+        }
+        if (!productAccessRestrictionService.hasProductAccessForUser(user, productId)) {
+            return false;
         }
         if (!productAccessGroupRepository.existsByProductId(productId)) {
             return true;
