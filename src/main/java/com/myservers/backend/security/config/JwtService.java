@@ -19,6 +19,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.security.Key;
 import java.util.Date;
@@ -93,11 +94,13 @@ return  claimsResolver.apply(claims);
     }
 
 
+    @Transactional(readOnly = true)
     public User getUser() {
         return (User) userRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
                 .orElseThrow(()-> new ApiRequestException("user not exist",HttpStatus.NOT_FOUND));
     }
 
+    @Transactional(readOnly = true)
     public Admin getAdmin() {
         return (Admin) userRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
                 .orElseThrow(()-> new ApiRequestException("admin not exist",HttpStatus.NOT_FOUND));
