@@ -19,4 +19,6 @@ public class AllServersRequestResponse {
     private Integer status=200;
     private String message="success";
     private List<AllServersResponse> data;
+    private List<Long> hiddenServerIds;
+    private List<Long> visibleServerIds;
 }

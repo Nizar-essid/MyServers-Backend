@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.services;
 
+import com.myservers.backend.security.auth.entities.Role;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.servers.entities.Server;
 import com.myservers.backend.servers.entities.ServerGroupAccessRestriction;
@@ -86,7 +87,7 @@ public class ServerAccessRestrictionService {
         if (user == null || serverId == null) {
             return false;
         }
-        if (user.getRole() == com.myservers.backend.security.auth.entities.Role.ADMIN) {
+        if (user.getRole() == Role.ADMIN) {
             return true;
         }
         if (user.getUserGroups() == null || user.getUserGroups().isEmpty()) {
@@ -94,5 +95,21 @@ public class ServerAccessRestrictionService {
         }
         return user.getUserGroups().stream()
                 .noneMatch(group -> isServerBlockedForGroup(serverId, group.getId()));
+    }
+
+    @Transactional(readOnly = true)
+    public List<Server> getVisibleServersForUser(User user) {
+        if (user == null) {
+            return List.of();
+        }
+        if (user.getRole() == Role.ADMIN) {
+            return serverRepository.findByState(true);
+        }
+        if (user.getUserGroups() == null || user.getUserGroups().isEmpty()) {
+            return List.of();
+        }
+        return serverRepository.findByState(true).stream()
+                .filter(server -> hasServerAccessForUser(user, server.getId()))
+                .collect(Collectors.toList());
     }
 }

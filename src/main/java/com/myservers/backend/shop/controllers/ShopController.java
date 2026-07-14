@@ -3,6 +3,7 @@ package com.myservers.backend.shop.controllers;
 import com.myservers.backend.security.config.JwtService;
 import com.myservers.backend.servers.classes.GeneralResponse;
 import com.myservers.backend.shop.classes.ProductResponse;
+import com.myservers.backend.shop.services.ProductAccessRestrictionService;
 import com.myservers.backend.shop.services.ProductService;
 import com.myservers.backend.shop.services.ShopAccessService;
 import lombok.RequiredArgsConstructor;
@@ -18,6 +19,7 @@ public class ShopController {
 
     private final ProductService productService;
     private final ShopAccessService shopAccessService;
+    private final ProductAccessRestrictionService productAccessRestrictionService;
     private final JwtService jwtService;
 
     @GetMapping("/products")
@@ -32,11 +34,13 @@ public class ShopController {
                         .build();
             }
 
-            java.util.List<ProductResponse> products = productService.getAllActiveProductsForUser(user);
+            java.util.List<ProductResponse> visibleProducts = productAccessRestrictionService.getVisibleProductsForUser(user).stream()
+                    .map(productService::convertToResponse)
+                    .toList();
             return GeneralResponse.builder()
                     .status(200L)
                     .result("Success")
-                    .data(new ArrayList<>(products))
+                    .data(visibleProducts)
                     .build();
         } catch (Exception e) {
             return GeneralResponse.builder()

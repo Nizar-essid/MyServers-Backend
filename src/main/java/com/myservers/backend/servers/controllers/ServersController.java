@@ -92,8 +92,14 @@ public class ServersController {
                     .data(new ArrayList<>())
                     .build();
         }
-        var servers = new ArrayList<AllServersResponse>();
+        var visibleServers = new ArrayList<AllServersResponse>();
+        var hiddenServerIds = new ArrayList<Long>();
+        var visibleServerIds = new ArrayList<Long>();
         serversService.getAllServers().forEach(server -> {
+            if (!serverAccessRestrictionService.hasServerAccessForUser(user, server.getId())) {
+                hiddenServerIds.add(server.getId());
+                return;
+            }
             var serverResponse = AllServersResponse.builder()
                     .id(server.getId())
                     .name_serv(server.getName_serv())
@@ -109,7 +115,6 @@ public class ServersController {
                     .build();
             var codes = new ArrayList<CodeType>();
 
-            // Get available codes for this server
             codesService.getCodesByServerID(Math.toIntExact(server.getId())).forEach(code -> {
                 codes.add(CodeType.builder()
                         .price(code.getPrice())
@@ -117,7 +122,6 @@ public class ServersController {
                         .build());
             });
 
-            // If no codes available, get all codes to show pricing info
             if (codes.isEmpty()) {
                 var allCodes = codeRepository.findByOriginServer_Id(server.getId());
                 var uniquePricing = new HashSet<String>();
@@ -135,15 +139,15 @@ public class ServersController {
             }
 
             serverResponse.setCodes(codes);
-            if (serverAccessRestrictionService.hasServerAccessForUser(user, server.getId())) {
-                servers.add(serverResponse);
-            }
-
+            visibleServers.add(serverResponse);
+            visibleServerIds.add(server.getId());
         });
         return AllServersRequestResponse.builder()
                 .status(200)
                 .message("success")
-                .data(servers)
+                .data(visibleServers)
+                .hiddenServerIds(hiddenServerIds)
+                .visibleServerIds(visibleServerIds)
                 .build();
     }
 

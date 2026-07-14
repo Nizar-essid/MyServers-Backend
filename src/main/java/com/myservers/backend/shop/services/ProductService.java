@@ -117,7 +117,7 @@ public class ProductService {
         productRepository.save(product);
     }
 
-    private ProductResponse convertToResponse(Product product) {
+    public ProductResponse convertToResponse(Product product) {
         return ProductResponse.builder()
                 .id(product.getId())
                 .categoryId(product.getCategory() != null ? product.getCategory().getId() : null)

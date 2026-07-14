@@ -97,4 +97,20 @@ public class ProductAccessRestrictionService {
         return user.getUserGroups().stream()
                 .noneMatch(group -> isProductBlockedForGroup(productId, group.getId()));
     }
+
+    @Transactional(readOnly = true)
+    public List<Product> getVisibleProductsForUser(User user) {
+        if (user == null) {
+            return List.of();
+        }
+        if (user.getRole() == Role.ADMIN) {
+            return productRepository.findByIsActiveTrueAndIsAvailableTrueOrderByDateCreationDesc();
+        }
+        if (user.getUserGroups() == null || user.getUserGroups().isEmpty()) {
+            return List.of();
+        }
+        return productRepository.findByIsActiveTrueAndIsAvailableTrueOrderByDateCreationDesc().stream()
+                .filter(product -> hasProductAccessForUser(user, product.getId()))
+                .collect(Collectors.toList());
+    }
 }

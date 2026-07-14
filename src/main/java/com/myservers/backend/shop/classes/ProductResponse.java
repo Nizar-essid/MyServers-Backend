@@ -6,6 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.util.Date;
+import java.util.List;
 
 @Data
 @Builder
@@ -25,5 +26,7 @@ public class ProductResponse {
     private Date latestUpdate;
     private Long createdById;
     private Long updatedById;
+    private Boolean hiddenByRestriction;
+    private List<Long> blockedGroupIds;
 }
 
