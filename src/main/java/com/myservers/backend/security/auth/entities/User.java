@@ -32,17 +32,21 @@ public class User implements UserDetails {
     private  String firstname;
     private  String lastname;
     private String email;
+    @JsonIgnore // never serialized: entities reach JSON through balance history and other endpoints
     private String password;
     private int telephone;
     private boolean state;
     private Date date_creation;
     private Date date_latest_update;
     private float balance;
+    @JsonIgnore
     private  String verification_code;
     @Enumerated(EnumType.STRING)
     private Role role;
     private boolean mfaEnabled;
+    @JsonIgnore // TOTP secret
     private String secret;
+    @JsonIgnore
     private String passwordResetToken;
 
     @JsonIgnore
