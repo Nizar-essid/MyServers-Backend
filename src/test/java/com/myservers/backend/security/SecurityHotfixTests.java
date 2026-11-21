@@ -291,6 +291,15 @@ class SecurityHotfixTests {
                 .andExpect(jsonPath("$.data[0].checksum").doesNotExist());
     }
 
+    @Test
+    void userEntitiesNeverExposeSecrets() throws Exception {
+        customer.setSecret("TOTPSECRET");
+        customer.setPasswordResetToken("reset-token");
+        userRepository.save(customer);
+        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(userRepository.findById(customer.getId()).orElseThrow());
+        assertThat(json).doesNotContain("password").doesNotContain("TOTPSECRET").doesNotContain("reset-token");
+    }
+
     private static String credentials(String email, String password) {
         return "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
     }
