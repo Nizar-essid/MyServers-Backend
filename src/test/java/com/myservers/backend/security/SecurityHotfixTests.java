@@ -6,6 +6,16 @@ import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.repositories.AdminRepository;
 import com.myservers.backend.security.auth.repositories.UserRepository;
 import com.myservers.backend.security.config.JwtService;
+import com.myservers.backend.servers.entities.Code;
+import com.myservers.backend.servers.entities.CodeState;
+import com.myservers.backend.servers.entities.Server;
+import com.myservers.backend.servers.entities.ServerType;
+import com.myservers.backend.servers.entities.Subscription;
+import com.myservers.backend.servers.entities.SubscrptionState;
+import com.myservers.backend.servers.repositories.CodeRepository;
+import com.myservers.backend.servers.repositories.ServerRepository;
+import com.myservers.backend.servers.repositories.SubscriptionRepository;
+import java.util.Date;
 import dev.samstevens.totp.code.DefaultCodeGenerator;
 import dev.samstevens.totp.code.HashingAlgorithm;
 import dev.samstevens.totp.secret.DefaultSecretGenerator;
@@ -47,6 +57,9 @@ class SecurityHotfixTests {
     @Autowired private AdminRepository adminRepository;
     @Autowired private JwtService jwtService;
     @Autowired private PasswordEncoder passwordEncoder;
+    @Autowired private ServerRepository serverRepository;
+    @Autowired private CodeRepository codeRepository;
+    @Autowired private SubscriptionRepository subscriptionRepository;
 
     private User customer;
     private Admin admin;
@@ -257,6 +270,25 @@ class SecurityHotfixTests {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(credentials(customer.getEmail(), CUSTOMER_PASSWORD)))
                 .andExpect(status().isTooManyRequests());
+    }
+
+    @Test
+    void unpaidPurchasesDoNotRevealTheirCode() throws Exception {
+        Server server = serverRepository.save(Server.builder().name_serv("S " + UUID.randomUUID()).state(true).active(true)
+                .date_creation(new Date()).serverType(ServerType.CODE_BASED).build());
+        for (SubscrptionState state : List.of(SubscrptionState.INPROCESS, SubscrptionState.COMPLETED)) {
+            Code code = codeRepository.save(Code.builder().code_value("secret-" + state).dateCreation(new Date())
+                    .state(state == SubscrptionState.COMPLETED ? CodeState.PURCHASED : CodeState.REQUESTED)
+                    .subscriptionDuration(12).price(10f).originServer(server).build());
+            subscriptionRepository.save(Subscription.builder().date_creation(new Date()).dateLatestUpdate(new Date())
+                    .state(state).relatedCode(code).purchaser(customer).verificationCode("v-" + UUID.randomUUID()).build());
+        }
+
+        mvc.perform(get("/api/v1/servers/basic/getPurshasedCodes").header(AUTHORIZATION, customerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data[?(@.purchase_state == 'INPROCESS')].code_value", org.hamcrest.Matchers.contains(org.hamcrest.Matchers.nullValue())))
+                .andExpect(jsonPath("$.data[?(@.purchase_state == 'COMPLETED')].code_value").isNotEmpty())
+                .andExpect(jsonPath("$.data[0].checksum").doesNotExist());
     }
 
     private static String credentials(String email, String password) {

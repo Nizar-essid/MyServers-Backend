@@ -483,11 +483,13 @@ return GeneralResponse.builder()
                     Float discountPercentage = s.getDiscountPercentage() != null ? s.getDiscountPercentage().floatValue() : null;
 
                     codetype = CodeType.builder()
-                            .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + s.getRelatedCode().getCode_value()+ generateTwoDigitNumber()))
+                            // Only a paid purchase reveals its code (pending and cancelled ones used to leak it).
+                            .code_value(s.getState() == SubscrptionState.COMPLETED
+                                    ? verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + s.getRelatedCode().getCode_value() + generateTwoDigitNumber())
+                                    : null)
                             .price(finalPrice)
                             .originalPrice(originalPrice)
                             .discountPercentage(discountPercentage)
-                            .checksum(s.getRelatedCode().getCode_value())
                             .duration(s.getRelatedCode().getSubscriptionDuration())
                             .dateOfPurchase(s.getDateLatestUpdate())
                       .purchase_state(s.getState())
