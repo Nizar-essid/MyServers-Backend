@@ -622,9 +622,8 @@ private Map<YearMonth, Double> ensureMonthsDouble(Map<YearMonth, Double> objects
         subscription.setState(SubscrptionState.CANCELED);
         subscription.setDateLatestUpdate(new Date());
         subscriptionRepository.save(subscription);
-        var relatedCode = subscription.getRelatedCode();
-        relatedCode.setState(CodeState.AVAILABLE);
-      codeRepository.save(relatedCode);
+        // Only a code still reserved for this purchase goes back on sale, never one already sold.
+        codeRepository.compareAndSetState(subscription.getRelatedCode().getId(), CodeState.REQUESTED, CodeState.AVAILABLE, new Date());
 
       String title = "Achat Anneulé";
       String content = String.format("Votre achat du code de serveur %s de duréé %d Mois est anneulé car vous avez dépassé la date limite de confirmation de l'achat.",
