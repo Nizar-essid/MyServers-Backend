@@ -41,7 +41,13 @@ public class FileUploadService {
 
         // Générer un nom de fichier unique
         String originalFilename = file.getOriginalFilename();
-        String fileExtension = originalFilename.substring(originalFilename.lastIndexOf("."));
+        String fileExtension = originalFilename == null || !originalFilename.contains(".")
+                ? ""
+                : originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase(java.util.Locale.ROOT);
+        // The extension comes from the client: only keep known image extensions (no .jsp, .html, .svg...).
+        if (!java.util.Set.of(".png", ".jpg", ".jpeg", ".gif", ".webp").contains(fileExtension)) {
+            throw new IllegalArgumentException("Format d'image non supporté (png, jpg, gif, webp)");
+        }
         String filename = UUID.randomUUID().toString() + fileExtension;
 
         // Sauvegarder le fichier

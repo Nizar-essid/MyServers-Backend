@@ -15,7 +15,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/users/balances")
-@CrossOrigin(origins = "*")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class UserBalanceController {
 
     @Autowired
@@ -79,6 +79,7 @@ public class UserBalanceController {
         }
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
     @GetMapping("/my-balance")
     public ResponseEntity<?> getMyBalance(Authentication authentication) {
         try {

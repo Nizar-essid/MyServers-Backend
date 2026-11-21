@@ -19,7 +19,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/balance-history")
-@CrossOrigin(origins = "*")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class BalanceChangeHistoryController {
 
     @Autowired

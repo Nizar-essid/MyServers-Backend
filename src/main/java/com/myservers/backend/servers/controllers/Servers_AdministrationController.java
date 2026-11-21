@@ -39,10 +39,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.*;
 import java.util.stream.Collectors;
 
-@CrossOrigin(origins = "*", exposedHeaders = "**")
 
 @RestController
 @RequestMapping("/api/v1/servers/admin")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class Servers_AdministrationController {
     @Autowired
     private ServersService serversService;
@@ -60,7 +60,6 @@ public class Servers_AdministrationController {
     private NotificationService notificationService;
 @Autowired
 private VerificationCodeService verificationCodeService;
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/add_server",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse addServer(@RequestBody AddServerRequest bodyRequest ) throws ParseException {
 
@@ -114,7 +113,6 @@ private VerificationCodeService verificationCodeService;
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/create_server",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse createOnDemandServer(@RequestBody CreateOnDemandServerRequest bodyRequest ) throws ParseException {
 
@@ -155,7 +153,6 @@ private VerificationCodeService verificationCodeService;
         }
     }
 
-@CrossOrigin(origins = "*", exposedHeaders = "**")
 @PostMapping(value="/add_code",consumes = MediaType.APPLICATION_JSON_VALUE)
 public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws ParseException {
 
@@ -189,7 +186,6 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
     }
 }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/add_multiple_codes",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse addMultipleCodes(@RequestBody AddMultipleCodesRequest bodyRequest ) throws ParseException {
 
@@ -230,7 +226,6 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
     }
 
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/update_server",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse updateServer(@RequestBody AddServerRequest bodyRequest ) throws ParseException {
         try {
@@ -252,7 +247,6 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/update_on_demand_server",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse updateOnDemandServer(@RequestBody UpdateOnDemandServerRequest bodyRequest ) throws ParseException {
         try {
@@ -267,7 +261,6 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
                     .build();
         }
     }
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/delete_server",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse deleteServer(@RequestBody HashMap<String,Object> bodyRequest ) throws ParseException {
         try {
@@ -284,7 +277,6 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/update_code",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse updateCode(@RequestBody AddCodeRequest bodyRequest ) throws ParseException {
 
@@ -303,7 +295,6 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/get_codes_by_server")
     public GeneralResponse get_codes_by_server(@RequestBody HashMap<String,Object> requestBody) throws ParseException {
 
@@ -324,7 +315,6 @@ var id_server=(Integer)requestBody.get("id");
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/get_all_codes_by_server")
     public GeneralResponse get_all_codes_by_server(@RequestBody HashMap<String,Object> requestBody) throws ParseException {
 
@@ -344,14 +334,11 @@ var id_server=(Integer)requestBody.get("id");
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/get_code_with_value")
     public GeneralResponse get_code_with_value(@RequestBody HashMap<String,Object> requestBody) throws ParseException {
 
         try {
             // Debug: Log the entire request body
-            System.out.println("Request body: " + requestBody);
-            System.out.println("Request body keys: " + requestBody.keySet());
 
             var code_id = requestBody.get("id");
             System.out.println("Extracted code_id: " + code_id + " (type: " + (code_id != null ? code_id.getClass().getSimpleName() : "null") + ")");
@@ -410,7 +397,6 @@ var id_server=(Integer)requestBody.get("id");
                     .build();
         }
     }
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/delete_code",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse deleteCode(@RequestBody HashMap<String,Object> bodyRequest ) throws ParseException {
         try {
@@ -428,7 +414,6 @@ var id_server=(Integer)requestBody.get("id");
     }
 
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_servers_for_admin")
     public AllServersRequestResponse getAllServers() {
        // System.out.println("get_servers");
@@ -474,7 +459,6 @@ var id_server=(Integer)requestBody.get("id");
 
 
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/getAllPurshasedCodes")
     public GeneralResponse getAllPurshasedCodes() {
         try {
@@ -543,7 +527,6 @@ var id_server=(Integer)requestBody.get("id");
     }
 
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/get_statistics")
     public GetStatisticsResponse getStatistics(@RequestBody HashMap<String,Object> requestBody) {
  //       System.out.println("hello from statistics controller");
@@ -578,7 +561,6 @@ var id_server=(Integer)requestBody.get("id");
 
     // ==================== SERVER STATS ENDPOINTS ====================
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_server_stats")
     public GeneralResponse getServerStats() {
         try {
@@ -617,7 +599,6 @@ var id_server=(Integer)requestBody.get("id");
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_on_demand_stats")
     public GeneralResponse getOnDemandStats() {
         try {
@@ -681,7 +662,6 @@ var id_server=(Integer)requestBody.get("id");
 
     // ==================== ON-DEMAND ADMIN ENDPOINTS ====================
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_all_on_demand_requests")
     public GeneralResponse getAllOnDemandRequests() {
         try {
@@ -703,7 +683,6 @@ var id_server=(Integer)requestBody.get("id");
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_pending_on_demand_requests")
     public GeneralResponse getPendingOnDemandRequests() {
         try {
@@ -725,7 +704,6 @@ var id_server=(Integer)requestBody.get("id");
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/process_on_demand_request")
     public GeneralResponse processOnDemandRequest(@RequestBody Map<String, Object> requestBody) {
         try {
@@ -753,7 +731,6 @@ var id_server=(Integer)requestBody.get("id");
     }
 
 
-  @CrossOrigin(origins = "*", exposedHeaders = "**")
   @PostMapping(value="/cancel_purchase",consumes = MediaType.APPLICATION_JSON_VALUE)
   public GeneralResponse CancelPurchase(@RequestBody HashMap<String,Object> bodyRequest ) throws ParseException {
     try {

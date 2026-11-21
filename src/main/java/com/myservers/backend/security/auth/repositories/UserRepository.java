@@ -16,6 +16,11 @@ import java.util.Optional;
 
 public interface UserRepository extends JpaRepository<User, Integer> {
 
+   /** Locks the user's row (SELECT ... FOR UPDATE) so balance changes are serialized. */
+   @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+   @Query("select u from User u where u.id = :id")
+   Optional<User> findByIdForUpdate(@Param("id") Integer id);
+
    @EntityGraph(attributePaths = "userGroups")
    Optional<User> findByEmail(String email);
 
@@ -26,7 +31,7 @@ public interface UserRepository extends JpaRepository<User, Integer> {
    @Query("update User u set u.state = ?1 where u.id = ?2")
    int updateStateById(boolean state, Integer id);
 
-   int countByRole(String role);
+   long countByRole(Role role);
 
 
    @Override

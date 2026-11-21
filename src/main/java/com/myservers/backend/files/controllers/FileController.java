@@ -2,86 +2,91 @@ package com.myservers.backend.files.controllers;
 
 import com.myservers.backend.files.services.FilesService;
 import com.myservers.backend.servers.classes.GeneralResponse;
-import jakarta.annotation.Resource;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
-import org.springframework.core.io.ClassPathResource;
-import org.springframework.core.io.InputStreamResource;
-import org.springframework.core.io.UrlResource;
-import org.springframework.http.HttpHeaders;
+import org.springframework.core.io.FileSystemResource;
+import org.springframework.core.io.Resource;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
+import org.springframework.http.MediaTypeFactory;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestPart;
+import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.io.IOException;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.time.Duration;
+import java.util.Optional;
 
-@CrossOrigin(origins = "*" , exposedHeaders = "**")
-
-@RequestMapping("/api/v1/files/basic")
+/**
+ * Server logos and application icons.
+ *
+ * <p>Reading images stays public (they are displayed with {@code <img>}). Uploading is restricted
+ * to administrators; it used to be open to anonymous callers.</p>
+ */
+@Slf4j
 @RestController
+@RequestMapping("/api/v1/files/basic")
+@RequiredArgsConstructor
 public class FileController {
 
-@Autowired
-private FilesService fileService;
-    @Autowired
-    private Environment env;
+    private final FilesService fileService;
+    private final Environment env;
 
-    @CrossOrigin(origins = "*" , exposedHeaders = "**")
-@GetMapping("/test")
-public ResponseEntity test() throws IOException {
-        final String fullpath=env.getProperty("webApplication.imagesPath")+"Paypal_2014_logo1726518664296.png";
-      //  System.out.println("fullpath="+fullpath);
-        ClassPathResource imageResource = new ClassPathResource(fullpath);
-        HttpHeaders headers = new HttpHeaders();
-        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-
-        return ResponseEntity.ok()
-                .headers(headers)
-                .body((Resource) new InputStreamResource(imageResource.getInputStream()));    }
-    @CrossOrigin(origins = "*" , exposedHeaders = "**")
+    @PreAuthorize("hasAuthority('ADMIN')")
     @PostMapping("/upload")
-    public GeneralResponse uploadTest(@RequestPart("file") MultipartFile file) {
-        try{
-        String path = env.getProperty("webApplication.imagesPath");
-
-        String fileName = fileService.uploadDocument(file,path);
-
-        return GeneralResponse.builder()
-                .result(fileName)
-                .status(200L)
-                .build();
-
-    }catch (Exception e){
+    public GeneralResponse upload(@RequestPart("file") MultipartFile file) {
+        try {
+            String fileName = fileService.uploadDocument(file, env.getProperty("webApplication.imagesPath"));
             return GeneralResponse.builder()
-                    .result("Erreur serveur"+e.getMessage())
-                    .status(501L)
+                    .result(fileName)
+                    .status(200L)
+                    .build();
+        } catch (IllegalArgumentException e) {
+            return GeneralResponse.builder()
+                    .result(e.getMessage())
+                    .status(400L)
                     .trueFalse(false)
-                    .build();}
+                    .build();
+        } catch (Exception e) {
+            log.error("Image upload failed", e);
+            return GeneralResponse.builder()
+                    .result("Upload failed")
+                    .status(500L)
+                    .trueFalse(false)
+                    .build();
+        }
     }
 
-    @CrossOrigin(origins = "*" , exposedHeaders = "**")
-    @GetMapping(value="/open/{path}" , consumes = MediaType.ALL_VALUE, produces = MediaType.IMAGE_JPEG_VALUE)
-    public org.springframework.core.io.Resource getDocumentContent(@PathVariable String path) throws IOException {
-//        final String fullpath=env.getProperty("webApplication.imagesPath")+path;
-//        System.out.println(fullpath);
-//        ClassPathResource imageResource = new ClassPathResource(fullpath);
-//        HttpHeaders headers = new HttpHeaders();
-//        headers.setContentType(MediaType.MULTIPART_FORM_DATA);
-//
-//        return ResponseEntity.ok()
-//                .headers(headers)
-//                .body((Resource) new InputStreamResource(imageResource.getInputStream()));
-        Path imagePath = Paths.get(env.getProperty("webApplication.imagesPath"), path);
-        return new UrlResource(imagePath.toUri());
+    @GetMapping("/open/{path}")
+    public ResponseEntity<Resource> getDocumentContent(@PathVariable String path) {
+        return serve(fileService.resolveExisting(env.getProperty("webApplication.imagesPath"), path));
     }
 
-    @CrossOrigin(origins = "*" , exposedHeaders = "**")
-    @GetMapping(value="/applications/icons/{filename:.+}" , consumes = MediaType.ALL_VALUE, produces = MediaType.IMAGE_JPEG_VALUE)
-    public org.springframework.core.io.Resource getApplicationIcon(@PathVariable String filename) throws IOException {
-        Path iconPath = Paths.get(env.getProperty("webApplication.imagesPath"),"uploads/applications/icons", filename);
-        return new UrlResource(iconPath.toUri());
+    @GetMapping("/applications/icons/{filename:.+}")
+    public ResponseEntity<Resource> getApplicationIcon(@PathVariable String filename) {
+        String imagesPath = env.getProperty("webApplication.imagesPath");
+        String iconsFolder = imagesPath == null ? null : Paths.get(imagesPath, "uploads", "applications", "icons").toString();
+        return serve(fileService.resolveExisting(iconsFolder, filename));
+    }
+
+    private ResponseEntity<Resource> serve(Optional<Path> file) {
+        if (file.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        Resource resource = new FileSystemResource(file.get());
+        MediaType mediaType = MediaTypeFactory.getMediaType(resource).orElse(MediaType.APPLICATION_OCTET_STREAM);
+        return ResponseEntity.ok()
+                .contentType(mediaType)
+                .cacheControl(CacheControl.maxAge(Duration.ofDays(7)).cachePublic())
+                .header("X-Content-Type-Options", "nosniff")
+                .body(resource);
     }
 }

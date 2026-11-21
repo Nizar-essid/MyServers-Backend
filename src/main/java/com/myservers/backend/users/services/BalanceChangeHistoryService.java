@@ -10,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -21,6 +22,9 @@ import java.util.Optional;
 
 @Service
 public class BalanceChangeHistoryService {
+
+    @Autowired
+    private WalletService walletService;
 
     @Autowired
     private BalanceChangeHistoryRepository balanceChangeHistoryRepository;
@@ -69,6 +73,14 @@ public class BalanceChangeHistoryService {
         return balanceChangeHistoryRepository.findByUserEmailOrNameContainingOrderByChangeDateDesc(searchTerm);
     }
 
+    /**
+     * Applies an admin (or system) balance change.
+     *
+     * <p>The previous balance is read from {@code users.balance}, the balance customers actually spend,
+     * under a row lock. It used to be read from {@code user_balances}, which purchases never update, so
+     * every top-up refunded what had been spent since the previous one.</p>
+     */
+    @Transactional
     public BalanceChangeHistory createBalanceChange(
             User user,
             Admin admin,
@@ -77,128 +89,21 @@ public class BalanceChangeHistoryService {
             BalanceChangeHistory.PaymentStatus paymentStatus,
             String description
     ) {
-        // For system-generated entries (like initial balance), admin can be null
-        if (admin == null) {
-            // Create a system-generated entry without admin
-            return createSystemBalanceChange(user, amount, changeType, paymentStatus, description);
+        if (amount == null || amount.isNaN() || amount.isInfinite()) {
+            throw new IllegalArgumentException("Invalid amount");
         }
-
-        // Get current user balance
-        Optional<UserBalance> currentBalanceOpt = userBalanceRepository.findByUser(user);
-        Double previousBalance = 0.0;
-        Double newBalance = 0.0;
-
-        if (currentBalanceOpt.isPresent()) {
-            previousBalance = currentBalanceOpt.get().getBalance();
+        User lockedUser = walletService.lock(user.getId());
+        double previousBalance = walletService.balanceOf(lockedUser);
+        double newBalance = changeType == BalanceChangeHistory.ChangeType.SET ? amount : previousBalance + amount;
+        if (newBalance < 0) {
+            throw new IllegalArgumentException("The resulting balance cannot be negative");
         }
+        double deposited = changeType == BalanceChangeHistory.ChangeType.ADD ? amount : 0.0;
+        walletService.setBalance(lockedUser, newBalance, deposited, 0.0);
 
-        // Calculate new balance based on change type
-        switch (changeType) {
-            case ADD:
-                newBalance = previousBalance + amount;
-                break;
-            case SET:
-                newBalance = amount;
-                break;
-        }
-
-        // Create or update user balance
-        UserBalance userBalance;
-        if (currentBalanceOpt.isPresent()) {
-            userBalance = currentBalanceOpt.get();
-            userBalance.setBalance(newBalance);
-            userBalance.setLastUpdated(new Date());
-            if (changeType == BalanceChangeHistory.ChangeType.ADD) {
-                userBalance.setTotalDeposited(userBalance.getTotalDeposited() + amount);
-            }
-        } else {
-            userBalance = UserBalance.builder()
-                    .user(user)
-                    .balance(newBalance)
-                    .totalDeposited(changeType == BalanceChangeHistory.ChangeType.ADD ? amount : 0.0)
-                    .totalSpent(0.0)
-                    .lastUpdated(new Date())
-                    .isActive(true)
-                    .build();
-        }
-        userBalanceRepository.save(userBalance);
-
-        // Update user balance in users table
-        user.setBalance(newBalance.floatValue());
-        userRepository.save(user);
-
-        // Create balance change history record
         BalanceChangeHistory history = BalanceChangeHistory.builder()
-                .user(user)
-                .admin(admin)
-                .amount(amount)
-                .previousBalance(previousBalance)
-                .newBalance(newBalance)
-                .changeType(changeType)
-                .paymentStatus(paymentStatus)
-                .description(description)
-                .changeDate(new Date())
-                .isActive(true)
-                .build();
-
-        return balanceChangeHistoryRepository.save(history);
-    }
-
-    private BalanceChangeHistory createSystemBalanceChange(
-            User user,
-            Double amount,
-            BalanceChangeHistory.ChangeType changeType,
-            BalanceChangeHistory.PaymentStatus paymentStatus,
-            String description
-    ) {
-        // Get current user balance
-        Optional<UserBalance> currentBalanceOpt = userBalanceRepository.findByUser(user);
-        Double previousBalance = 0.0;
-        Double newBalance = 0.0;
-
-        if (currentBalanceOpt.isPresent()) {
-            previousBalance = currentBalanceOpt.get().getBalance();
-        }
-
-        // Calculate new balance based on change type
-        switch (changeType) {
-            case ADD:
-                newBalance = previousBalance + amount;
-                break;
-            case SET:
-                newBalance = amount;
-                break;
-        }
-
-        // Create or update user balance
-        UserBalance userBalance;
-        if (currentBalanceOpt.isPresent()) {
-            userBalance = currentBalanceOpt.get();
-            userBalance.setBalance(newBalance);
-            userBalance.setLastUpdated(new Date());
-            if (changeType == BalanceChangeHistory.ChangeType.ADD) {
-                userBalance.setTotalDeposited(userBalance.getTotalDeposited() + amount);
-            }
-        } else {
-            userBalance = UserBalance.builder()
-                    .user(user)
-                    .balance(newBalance)
-                    .totalDeposited(changeType == BalanceChangeHistory.ChangeType.ADD ? amount : 0.0)
-                    .totalSpent(0.0)
-                    .lastUpdated(new Date())
-                    .isActive(true)
-                    .build();
-        }
-        userBalanceRepository.save(userBalance);
-
-        // Update user balance in users table
-        user.setBalance(newBalance.floatValue());
-        userRepository.save(user);
-
-        // Create balance change history record (without admin)
-        BalanceChangeHistory history = BalanceChangeHistory.builder()
-                .user(user)
-                .admin(null) // System-generated entry
+                .user(lockedUser)
+                .admin(admin) // null for system-generated entries
                 .amount(amount)
                 .previousBalance(previousBalance)
                 .newBalance(newBalance)
@@ -222,6 +127,7 @@ public class BalanceChangeHistoryService {
         throw new RuntimeException("Balance change history not found with id: " + historyId);
     }
 
+    @Transactional
     public BalanceChangeHistory cancelHistory(Long historyId, String cancellationReason) {
         Optional<BalanceChangeHistory> historyOpt = balanceChangeHistoryRepository.findById(historyId);
         if (historyOpt.isPresent()) {
@@ -242,34 +148,16 @@ public class BalanceChangeHistoryService {
                 throw new RuntimeException("Cancellation reason is required");
             }
 
-            // Revert the balance change
-            User user = history.getUser();
-            Double currentBalance = (double) user.getBalance();
-            Double amountToRevert = history.getAmount();
-
-            // Calculate the reverted balance based on the original change type
-            Double revertedBalance = currentBalance;
-            switch (history.getChangeType()) {
-                case ADD:
-                    revertedBalance = currentBalance - amountToRevert;
-                    break;
-                case SET:
-                    revertedBalance = history.getPreviousBalance();
-                    break;
-            }
-
-            // Update user balance
-            user.setBalance(revertedBalance.floatValue());
-            userRepository.save(user);
-
-            // Update user balance in user_balance table
-            Optional<UserBalance> userBalanceOpt = userBalanceRepository.findByUser(user);
-            if (userBalanceOpt.isPresent()) {
-                UserBalance userBalance = userBalanceOpt.get();
-                userBalance.setBalance(revertedBalance);
-                userBalance.setLastUpdated(new Date());
-                userBalanceRepository.save(userBalance);
-            }
+            // Revert the balance change on the authoritative balance, under a row lock
+            User user = walletService.lock(history.getUser().getId());
+            double currentBalance = walletService.balanceOf(user);
+            double amountToRevert = history.getAmount();
+            double revertedBalance = history.getChangeType() == BalanceChangeHistory.ChangeType.SET
+                    ? history.getPreviousBalance()
+                    : currentBalance - amountToRevert;
+            // A negative result is allowed: it records a debt when an unpaid top-up was already spent.
+            double depositedDelta = history.getChangeType() == BalanceChangeHistory.ChangeType.ADD ? -amountToRevert : 0.0;
+            walletService.setBalance(user, revertedBalance, depositedDelta, 0.0);
 
             // Update history with cancellation
             history.setPaymentStatus(BalanceChangeHistory.PaymentStatus.CANCELLED);

@@ -1,101 +1,81 @@
 package com.myservers.backend.servers.services;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.interfaces.DecodedJWT;
-import com.myservers.backend.exceptions.ApiRequestException;
-import com.myservers.backend.security.auth.entities.User;
-import com.myservers.backend.security.auth.repositories.UserRepository;
-import com.myservers.backend.servers.repositories.CodeRepository;
+import com.myservers.backend.security.config.JwtService;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.io.Decoders;
-import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.HttpStatus;
-import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.security.Key;
+import java.time.Duration;
 import java.util.Date;
-import java.util.HashMap;
-import java.util.Map;
 import java.util.function.Function;
 
-
+/**
+ * Signed tokens used in purchase-verification links and to wrap encrypted code values.
+ *
+ * <p>The signing key comes from configuration (it used to be hardcoded). Tokens carry a
+ * {@code typ} claim that is never {@code access}, so they cannot authenticate API calls.</p>
+ */
 @Service
 public class VerificationCodeService {
-    @Autowired
-    CodeRepository codeRepository;
-    private static final String SECRET_KEY="tSaJMLRUW0ZOmvlmH9eOai1DyIaIGeAWIqEs3lWy9Ghgx7hUNjJ8Iv9JBjEg536O3lwou2SZssZxOFxYP7kSS/XGs0";
+
+    private static final String TYPE_PURCHASE = "purchase";
+    private static final String TYPE_CODE_VALUE = "code_value";
+
+    private final JwtService jwtService;
+    private final Duration purchaseVerificationTtl;
+    private final Duration codeValueTtl;
+
+    public VerificationCodeService(JwtService jwtService,
+                                   @Value("${app.purchase.verification-ttl:PT84H}") Duration purchaseVerificationTtl,
+                                   @Value("${app.purchase.code-value-ttl:PT24H}") Duration codeValueTtl) {
+        this.jwtService = jwtService;
+        this.purchaseVerificationTtl = purchaseVerificationTtl;
+        this.codeValueTtl = codeValueTtl;
+    }
+
+    public Duration getPurchaseVerificationTtl() {
+        return purchaseVerificationTtl;
+    }
 
     public Long extractCodeID(String token) {
         return Long.valueOf(extractClaim(token, Claims::getSubject));
     }
-    public  String generateToken(Long id_code){
 
-        return Jwts.builder()
-                .subject(id_code.toString())
-                .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis()+1000*60*24*30*7))
-                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
-                .compact();
+    public String generateToken(Long idCode) {
+        return sign(idCode.toString(), TYPE_PURCHASE, purchaseVerificationTtl);
     }
 
-    public<T> T extractClaim(String token, Function<Claims,T> claimsResolver){
-        final Claims claims=extractAllClaims(token);
-        return  claimsResolver.apply(claims);
-    }
-    private Claims extractAllClaims(String token) throws AuthenticationException {
-        return Jwts.parser()
-                .setSigningKey(getSigningKey())
-                .build()
-                .parseSignedClaims(token)
-                .getPayload();
-
-
+    public String generateTokenForCodeValue(String code) {
+        return sign(code, TYPE_CODE_VALUE, codeValueTtl);
     }
 
-    private Key getSigningKey() {
-        byte[] keyBytes= Decoders.BASE64.decode(SECRET_KEY);
-        return Keys.hmacShaKeyFor(keyBytes);
+    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
+        return claimsResolver.apply(jwtService.extractAllClaims(token));
     }
 
-    public boolean isTokenValid(String Token,Long code_id){
-        Long username=extractCodeID(Token);
-//        System.out.println("isTokenValid:"+(username.equals(userDetails.getUsername())&& !isTokenExpired(Token)));
+    public boolean isTokenValid(String token, Long codeId) {
+        Long tokenCodeId = extractCodeID(token);
+        return tokenCodeId.equals(codeId) && !isTokenExpired(token);
+    }
 
-        if (username.intValue()==code_id) {
-            return isTokenExpired(Token);
+    public boolean isTokenExpired(String token) {
+        try {
+            return jwtService.extractAllClaims(token).getExpiration().before(new Date());
+        } catch (ExpiredJwtException e) {
+            return true;
         }
-        return false;
-
-    }
-    public boolean isTokenExpired(String token){
-        //System.out.println("isTokenExpired:"+extractExpiration(token).before(new Date()));
-        return extractExpiration(token).before(new Date());
-
     }
 
-    private Date extractExpiration(String token) {
-        return (Date) extractClaim(token,Claims::getExpiration);
-    }
-
-    protected Boolean isTokenExpiredV1(String jwt){
-        DecodedJWT jwtdecoded = JWT.decode(jwt);
-        return jwtdecoded.getExpiresAt().before(new Date());
-    }
-    public  String generateTokenForCodeValue(String code){
-
+    private String sign(String subject, String type, Duration ttl) {
+        long now = System.currentTimeMillis();
         return Jwts.builder()
-                .subject(code)
-                .issuedAt(new Date(System.currentTimeMillis()))
-                .expiration(new Date(System.currentTimeMillis()+1000*60*60*24))
-                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
+                .claim(JwtService.TYPE_CLAIM, type)
+                .subject(subject)
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + ttl.toMillis()))
+                .signWith(jwtService.getSigningKey(), Jwts.SIG.HS256)
                 .compact();
     }
-
-
 }

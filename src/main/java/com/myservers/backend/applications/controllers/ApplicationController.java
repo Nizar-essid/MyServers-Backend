@@ -23,7 +23,7 @@ import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/applications")
-@CrossOrigin(origins = "*")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class ApplicationController {
 
     @Autowired
@@ -39,9 +39,9 @@ private Environment env;
         return ResponseEntity.ok(applications);
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
     @GetMapping("/active")
     public ResponseEntity<List<Application>> getActiveApplications() {
-      System.out.println("=== DEBUG: Active applications endpoint called ===============================================================================================================================================================================================================================");
         List<Application> activeApplications = applicationService.getActiveApplications();
         return ResponseEntity.ok(activeApplications);
     }
@@ -49,12 +49,6 @@ private Environment env;
     @GetMapping("/admin/all")
     public ResponseEntity<List<Application>> getAllApplicationsForAdmin() {
         List<Application> applications = applicationService.getAllApplications();
-        System.out.println("=== DEBUG: Admin applications endpoint ===");
-        System.out.println("Total applications found: " + applications.size());
-        for (Application app : applications) {
-            System.out.println("App: " + app.getName() + " - isActive: " + app.isActive());
-        }
-        System.out.println("=== END DEBUG ===");
         return ResponseEntity.ok(applications);
     }
 
@@ -103,21 +97,13 @@ private Environment env;
 
     @PostMapping
     public ResponseEntity<Application> createApplication(@RequestBody Application application) {
-        System.out.println("=== DEBUG: Create application endpoint called ===");
-        System.out.println("Application data: " + application);
         try {
-            // Si la catégorie est une string, la convertir en enum
             if (application.getCategory() == null) {
-                System.err.println("Category is null");
                 return ResponseEntity.badRequest().build();
             }
-
             Application createdApplication = applicationService.createApplication(application);
-            System.out.println("Application created successfully: " + createdApplication.getId());
             return ResponseEntity.ok(createdApplication);
         } catch (RuntimeException e) {
-            System.err.println("Error creating application: " + e.getMessage());
-            e.printStackTrace();
             return ResponseEntity.badRequest().build();
         }
     }
@@ -142,6 +128,7 @@ private Environment env;
         }
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
     @PostMapping("/{id}/download")
     public ResponseEntity<Void> incrementDownloadCount(@PathVariable Long id) {
         try {
@@ -160,31 +147,28 @@ private Environment env;
 
     @PostMapping("/upload-icon")
     public ResponseEntity<Map<String, String>> uploadIcon(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
-        System.out.println("=== DEBUG: Upload icon endpoint called ===");
-        System.out.println("Authorization header: " + request.getHeader("Authorization"));
-        System.out.println("X-Access-Token header: " + request.getHeader("X-Access-Token"));
-        System.out.println("File name: " + file.getOriginalFilename());
-        System.out.println("File size: " + file.getSize());
-
         try {
             String filename = fileUploadService.uploadImage(file,env.getProperty("webApplication.imagesPath"));
             Map<String, String> response = new HashMap<>();
             response.put("imagePath", filename);
             response.put("message", "Image uploadée avec succès");
-            System.out.println("Upload successful: " + filename);
             return ResponseEntity.ok(response);
-        } catch (IOException e) {
-            System.err.println("Upload error: " + e.getMessage());
+        } catch (IOException | IllegalArgumentException e) {
             Map<String, String> response = new HashMap<>();
             response.put("error", "Erreur lors de l'upload de l'image: " + e.getMessage());
             return ResponseEntity.badRequest().body(response);
         }
     }
 
+    @org.springframework.security.access.prepost.PreAuthorize("permitAll()")
     @GetMapping("/icons/{filename:.+}")
     public ResponseEntity<Resource> serveIcon(@PathVariable String filename) {
         try {
-            Path filePath = Paths.get(env.getProperty("webApplication.imagesPath"),"uploads/applications/icons/").resolve(filename).normalize();
+            Path iconsDir = Paths.get(env.getProperty("webApplication.imagesPath"), "uploads/applications/icons/").toAbsolutePath().normalize();
+            Path filePath = iconsDir.resolve(filename).normalize();
+            if (!filePath.startsWith(iconsDir)) {
+                return ResponseEntity.notFound().build();
+            }
             Resource resource = new UrlResource(filePath.toUri());
 
             if (resource.exists() && resource.isReadable()) {

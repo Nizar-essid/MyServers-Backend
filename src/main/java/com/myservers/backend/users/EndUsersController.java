@@ -22,7 +22,6 @@ import java.util.List;
 import com.myservers.backend.users.entities.UserGroup;
 import com.myservers.backend.users.services.UserGroupAssignmentService;
 
-@CrossOrigin(origins = "*", exposedHeaders = "**")
 
 @RestController
 @RequestMapping("/api/v1/users/basic")
@@ -41,7 +40,6 @@ public class EndUsersController {
     private com.myservers.backend.servers.services.DiscountsService discountsService;
 
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_user_details")
     public GeneralResponse getUserDetails() {
 
@@ -75,7 +73,6 @@ public class EndUsersController {
                 .build();
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_user_server_discounts")
     public GeneralResponse getUserServerDiscounts() {
         try {

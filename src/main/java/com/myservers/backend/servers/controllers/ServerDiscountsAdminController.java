@@ -11,9 +11,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.HashMap;
 import java.util.Map;
 
-@CrossOrigin(origins = "*", exposedHeaders = "**")
 @RestController
 @RequestMapping("/api/v1/servers/admin")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class ServerDiscountsAdminController {
 
     @Autowired private DiscountsService discountsService;

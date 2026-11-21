@@ -5,6 +5,7 @@ import com.myservers.backend.users.repositories.UserBalanceRepository;
 import com.myservers.backend.security.auth.entities.User;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Date;
 import java.util.List;
@@ -12,6 +13,9 @@ import java.util.Optional;
 
 @Service
 public class UserBalanceService {
+
+    @Autowired
+    private WalletService walletService;
 
     @Autowired
     private UserBalanceRepository userBalanceRepository;
@@ -44,43 +48,29 @@ public class UserBalanceService {
         return userBalanceRepository.save(balance);
     }
 
+    // add / deduct / update used to change only the user_balances mirror, so the customer's spendable
+    // balance (users.balance) did not move. They now go through WalletService under a row lock.
+
+    @Transactional
     public UserBalance addBalance(Long userId, Double amount) {
-        Optional<UserBalance> balanceOpt = userBalanceRepository.findByUserId(userId);
-        if (balanceOpt.isPresent()) {
-            UserBalance balance = balanceOpt.get();
-            balance.setBalance(balance.getBalance() + amount);
-            balance.setTotalDeposited(balance.getTotalDeposited() + amount);
-            balance.setLastUpdated(new Date());
-            return userBalanceRepository.save(balance);
-        }
-        throw new RuntimeException("User balance not found for user id: " + userId);
+        User user = walletService.lock(Math.toIntExact(userId));
+        return walletService.setBalance(user, walletService.balanceOf(user) + amount, amount, 0.0);
     }
 
+    @Transactional
     public UserBalance deductBalance(Long userId, Double amount) {
-        Optional<UserBalance> balanceOpt = userBalanceRepository.findByUserId(userId);
-        if (balanceOpt.isPresent()) {
-            UserBalance balance = balanceOpt.get();
-            if (balance.getBalance() >= amount) {
-                balance.setBalance(balance.getBalance() - amount);
-                balance.setTotalSpent(balance.getTotalSpent() + amount);
-                balance.setLastUpdated(new Date());
-                return userBalanceRepository.save(balance);
-            } else {
-                throw new RuntimeException("Insufficient balance for user id: " + userId);
-            }
+        User user = walletService.lock(Math.toIntExact(userId));
+        double current = walletService.balanceOf(user);
+        if (current + 1e-6 < amount) {
+            throw new RuntimeException("Insufficient balance for user id: " + userId);
         }
-        throw new RuntimeException("User balance not found for user id: " + userId);
+        return walletService.setBalance(user, current - amount, 0.0, amount);
     }
 
+    @Transactional
     public UserBalance updateBalance(Long userId, Double newBalance) {
-        Optional<UserBalance> balanceOpt = userBalanceRepository.findByUserId(userId);
-        if (balanceOpt.isPresent()) {
-            UserBalance balance = balanceOpt.get();
-            balance.setBalance(newBalance);
-            balance.setLastUpdated(new Date());
-            return userBalanceRepository.save(balance);
-        }
-        throw new RuntimeException("User balance not found for user id: " + userId);
+        User user = walletService.lock(Math.toIntExact(userId));
+        return walletService.setBalance(user, newBalance, 0.0, 0.0);
     }
 
     public boolean hasSufficientBalance(Long userId, Double amount) {

@@ -1,127 +1,89 @@
 package com.myservers.backend.security.auth.controllers;
 
 
-import com.myservers.backend.security.auth.dataTypes.*;
+import com.myservers.backend.security.auth.dataTypes.AuthenticationRequest;
+import com.myservers.backend.security.auth.dataTypes.AuthenticationResponse;
+import com.myservers.backend.security.auth.dataTypes.ResetPasswordRequest;
+import com.myservers.backend.security.auth.dataTypes.ResetPasswordResponse;
+import com.myservers.backend.security.auth.dataTypes.VerificationRequest;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.services.AuthenticationService;
 import com.myservers.backend.security.config.JwtService;
-import com.myservers.backend.users.classes.GeneralResponse;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
-import java.util.HashMap;
-import java.util.Map;
-
-@CrossOrigin(origins = "*" , exposedHeaders = "**")
-
+/**
+ * Authentication endpoints.
+ *
+ * <p>Removed in the security hotfix: {@code /register} (public, created an ADMIN account),
+ * {@code /login}, {@code /login_admin} and {@code /login_mfa} (issued sessions without the
+ * second factor). The frontend never used them.</p>
+ */
 @RestController
 @RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
 public class AuthenticationController {
+
     private final AuthenticationService service;
-    @Autowired
-    private JwtService authService;
+    private final JwtService jwtService;
 
-    public AuthenticationController(AuthenticationService service) {
-        this.service = service;
+    @PostMapping("/login_mfa_user")
+    public ResponseEntity<AuthenticationResponse> loginWithMfaUser(@RequestBody AuthenticationRequest request) {
+        return ResponseEntity.ok(service.loginAdminWith2FAUser(request));
     }
 
-    @PostMapping("/register")
-    public ResponseEntity<AuthenticationResponse> register(@RequestBody RegisterRequest request){
-return ResponseEntity.ok(service.register(request));
-
+    @PostMapping("/login_mfa_admin")
+    public ResponseEntity<AuthenticationResponse> loginWithMfaAdmin(@RequestBody AuthenticationRequest request) {
+        return ResponseEntity.ok(service.loginAdminWith2FAAdmin(request));
     }
-
-
-
-    @PostMapping("/login")
-    public ResponseEntity<AuthenticationResponse> login(@RequestBody AuthenticationRequest request){
-      System.out.println("Login attempt for: " + request.getEmail());
-      System.out.println("Password: " + request.getPassword());
-        return ResponseEntity.ok(service.loginUser(request));
-
-    }
-    @PostMapping("/login_admin")
-    public ResponseEntity<AuthenticationResponse> loginAdmin(@RequestBody AuthenticationRequest request){
-        return ResponseEntity.ok(service.loginAdmin(request));
-
-    }
-
-
-    @PostMapping("/login_mfa")
-    public ResponseEntity<AuthenticationResponse> loginWithMfa(@RequestBody AuthenticationRequest request){
-        return ResponseEntity.ok(service.loginAdminWith2FA(request));
-    }
-  @PostMapping("/login_mfa_user")
-  public ResponseEntity<AuthenticationResponse> loginWithMfaUser(@RequestBody AuthenticationRequest request){
-    return ResponseEntity.ok(service.loginAdminWith2FAUser(request));
-  }
-  @PostMapping("/login_mfa_admin")
-  public ResponseEntity<AuthenticationResponse> loginWithMfaAdmin(@RequestBody AuthenticationRequest request){
-    return ResponseEntity.ok(service.loginAdminWith2FAAdmin(request));
-  }
 
     @PostMapping("/verify_mfa")
-    public ResponseEntity<?> verifyMfa(@RequestBody VerificationRequest request){
+    public ResponseEntity<AuthenticationResponse> verifyMfa(@RequestBody VerificationRequest request) {
         return ResponseEntity.ok(service.verifyMfa(request));
-
     }
 
     @GetMapping("/get_2fa_qr_code")
-    public AuthenticationResponse get_2fa_qr_code() {
-
-        User user = authService.getUser();
-
-
-        return service.GenerateMfaQr(user);
+    public AuthenticationResponse get2faQrCode() {
+        return service.GenerateMfaQr(jwtService.getUser());
     }
-    @PostMapping("/register_mfa")
-    public ResponseEntity<?> register_mfa(@RequestBody VerificationRequest request){
-        User user = authService.getUser();
-        //System.out.println("code: " + request.getCode());
-request.setEmail(user.getEmail());
-        return ResponseEntity.ok(service.verifyMfa(request));
 
+    @PostMapping("/register_mfa")
+    public ResponseEntity<AuthenticationResponse> registerMfa(@RequestBody VerificationRequest request) {
+        User user = jwtService.getUser();
+        return ResponseEntity.ok(service.confirmMfaEnrollment(user, request.getCode()));
     }
 
     @GetMapping("/isMfaEnabled")
     public AuthenticationResponse isMfaEnabled() {
-        User user = authService.getUser();
-
+        User user = jwtService.getUser();
         return AuthenticationResponse.builder()
                 .isMfaEnabled(user.isMfaEnabled())
                 .build();
     }
 
     @PostMapping("/disable_mfa")
-    public ResponseEntity<?> disable_mfa(@RequestBody VerificationRequest request){
-        User user = authService.getUser();
-        request.setEmail(user.getEmail());
-        //System.out.println("code: " + request.getCode());
-    return ResponseEntity.ok(service.disableMfa(request));}
-
-
-    /*  reset_password
-  changePassword
-  verify_mfa_password_change*/
-
+    public ResponseEntity<?> disableMfa(@RequestBody VerificationRequest request) {
+        User user = jwtService.getUser();
+        return ResponseEntity.ok(service.disableMfa(user, request.getCode()));
+    }
 
     @PostMapping("/reset_password")
-    public ResponseEntity<ResetPasswordResponse> resetPassword(@RequestBody ResetPasswordRequest request){
+    public ResponseEntity<ResetPasswordResponse> resetPassword(@RequestBody ResetPasswordRequest request) {
         return ResponseEntity.ok(service.resetPassword(request));
-
     }
 
     @PostMapping("/changePassword")
-    public ResponseEntity<ResetPasswordResponse> changePassword(@RequestBody ResetPasswordRequest request){
+    public ResponseEntity<ResetPasswordResponse> changePassword(@RequestBody ResetPasswordRequest request) {
         return ResponseEntity.ok(service.changePassword(request));
-
     }
-    @PostMapping("/verify_mfa_password_change")
-    public ResponseEntity<?> verifyMfaPasswordChange(@RequestBody VerificationRequest request){
-        return ResponseEntity.ok(service.verifyMfaPasswordChange(request));
 
+    @PostMapping("/verify_mfa_password_change")
+    public ResponseEntity<?> verifyMfaPasswordChange(@RequestBody VerificationRequest request) {
+        return ResponseEntity.ok(service.verifyMfaPasswordChange(request));
     }
 }
-
-

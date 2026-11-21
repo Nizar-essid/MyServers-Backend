@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/v1/shop/admin/access-restrictions")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*", exposedHeaders = "**")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class ProductAccessRestrictionController {
 
     private final ProductAccessRestrictionService service;

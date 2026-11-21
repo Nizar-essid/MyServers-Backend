@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 @RestController
 @RequestMapping("/api/v1/servers/admin/access-restrictions")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*", exposedHeaders = "**")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class ServerAccessRestrictionController {
 
     private final ServerAccessRestrictionService service;

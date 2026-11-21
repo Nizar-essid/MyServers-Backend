@@ -11,15 +11,14 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 
-@CrossOrigin(origins = "*", exposedHeaders = "**")
 
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/api/v1/statistics/admin")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class StatisticsController {
     private final StatisticsService statisticsService;
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value = "/get_statistics",consumes = MediaType.APPLICATION_JSON_VALUE)
     public GetStatisticsResponse getStatistics(@RequestBody HashMap<String,Object> requestBody)throws ParseException {
     String period = (String) requestBody.get("period");

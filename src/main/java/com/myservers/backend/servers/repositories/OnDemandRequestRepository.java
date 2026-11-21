@@ -12,6 +12,10 @@ import java.util.List;
 @Repository
 public interface OnDemandRequestRepository extends JpaRepository<OnDemandRequest, Long> {
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select r from OnDemandRequest r where r.id = :id")
+    java.util.Optional<OnDemandRequest> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") Long id);
+
     // Trouver toutes les demandes d'un utilisateur
     List<OnDemandRequest> findByUser_IdOrderByRequestDateDesc(Long userId);
 

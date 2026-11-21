@@ -15,6 +15,8 @@ import com.myservers.backend.security.auth.repositories.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import com.myservers.backend.users.services.WalletService;
 import java.util.Map;
 import java.util.HashMap;
 
@@ -37,6 +39,12 @@ public class OnDemandRequestService {
 
     @Autowired
     private UserRepository userRepository;
+
+    @Autowired
+    private WalletService walletService;
+
+    @Autowired
+    private DiscountsService discountsService;
 
     /**
      * Créer une nouvelle demande on-demand
@@ -83,25 +91,27 @@ public class OnDemandRequestService {
                         .build();
             }
 
-            // Utiliser le prix après remise si fourni, sinon utiliser le prix de base
+            // The discounted price used to be taken from the request body, so a customer could choose
+            // their own price. It is now computed server-side, like code purchases; the client value is ignored.
+            priceAfterDiscount = computeDiscountedPrice(user.getId(), server.getId(), basePrice);
             Float finalPrice = priceAfterDiscount != null ? priceAfterDiscount : basePrice;
+            User lockedUser = walletService.lock(user.getId());
 
             // Vérifier le solde de l'utilisateur
-            if (user.getBalance() < finalPrice) {
+            if (walletService.balanceOf(lockedUser) + 1e-6 < finalPrice) {
                 return GeneralResponse.builder()
                         .status(400L)
-                        .result("Insufficient balance. Required: " + finalPrice + " DT, Available: " + user.getBalance() + " DT")
+                        .result("Insufficient balance. Required: " + finalPrice + " DT, Available: " + lockedUser.getBalance() + " DT")
                         .trueFalse(false)
                         .build();
             }
 
             // Créer la demande
-            OnDemandRequest request = new OnDemandRequest(user, server, macAddress, deviceKey, basePrice, priceAfterDiscount, durationMonths);
+            OnDemandRequest request = new OnDemandRequest(lockedUser, server, macAddress, deviceKey, basePrice, priceAfterDiscount, durationMonths);
             onDemandRequestRepository.save(request);
 
             // Déduire le montant du solde de l'utilisateur
-            user.setBalance(user.getBalance() - finalPrice);
-            userRepository.save(user);
+            walletService.debit(lockedUser, finalPrice);
 
             return GeneralResponse.builder()
                     .status(200L)
@@ -110,6 +120,7 @@ public class OnDemandRequestService {
                     .build();
 
         } catch (Exception e) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return GeneralResponse.builder()
                     .status(500L)
                     .result("Error creating on-demand request: " + e.getMessage())
@@ -124,7 +135,7 @@ public class OnDemandRequestService {
     @Transactional
     public GeneralResponse processOnDemandRequest(Admin admin, ProcessOnDemandRequestRequest request) {
         try {
-            Optional<OnDemandRequest> requestOpt = onDemandRequestRepository.findById(request.getRequestId());
+            Optional<OnDemandRequest> requestOpt = onDemandRequestRepository.findByIdForUpdate(request.getRequestId());
             if (requestOpt.isEmpty()) {
                 return GeneralResponse.builder()
                         .status(404L)
@@ -152,11 +163,10 @@ public class OnDemandRequestService {
 
             // Si rejetée, rembourser l'utilisateur
             if (request.getStatus() == RequestStatus.REJECTED) {
-                User user = onDemandRequest.getUser();
+                User user = walletService.lock(onDemandRequest.getUser().getId());
                 Float refundAmount = onDemandRequest.getPriceAfterDiscount() != null ?
                     onDemandRequest.getPriceAfterDiscount() : onDemandRequest.getPrice();
-                user.setBalance(user.getBalance() + refundAmount);
-                userRepository.save(user);
+                walletService.refund(user, refundAmount);
 
                 return GeneralResponse.builder()
                         .status(200L)
@@ -174,6 +184,7 @@ public class OnDemandRequestService {
                     .build();
 
         } catch (Exception e) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return GeneralResponse.builder()
                     .status(500L)
                     .result("Error processing request: " + e.getMessage())
@@ -188,7 +199,7 @@ public class OnDemandRequestService {
     @Transactional
     public GeneralResponse cancelOnDemandRequest(Long requestId, String cancellationReason, User user) {
         try {
-            Optional<OnDemandRequest> requestOpt = onDemandRequestRepository.findById(requestId);
+            Optional<OnDemandRequest> requestOpt = onDemandRequestRepository.findByIdForUpdate(requestId);
             if (requestOpt.isEmpty()) {
                 return GeneralResponse.builder()
                         .status(404L)
@@ -229,8 +240,7 @@ public class OnDemandRequestService {
             // Rembourser l'utilisateur
             Float refundAmount = request.getPriceAfterDiscount() != null ?
                 request.getPriceAfterDiscount() : request.getPrice();
-            user.setBalance(user.getBalance() + refundAmount);
-            userRepository.save(user);
+            walletService.refund(walletService.lock(user.getId()), refundAmount);
 
             // Mettre à jour la demande
             request.setStatus(RequestStatus.CANCELLED);
@@ -245,6 +255,7 @@ public class OnDemandRequestService {
                     .build();
 
         } catch (Exception e) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return GeneralResponse.builder()
                     .status(500L)
                     .result("Error cancelling request: " + e.getMessage())
@@ -256,6 +267,27 @@ public class OnDemandRequestService {
     /**
      * Obtenir toutes les demandes d'un utilisateur
      */
+    /** Highest of the per-server and default-group discounts, applied server-side. */
+    private Float computeDiscountedPrice(Integer userId, Long serverId, Float basePrice) {
+        try {
+            double maxDiscount = 0.0;
+            var perServer = discountsService.computeEffectiveDiscount(userId, serverId);
+            if (perServer.isPresent() && perServer.get() > 0) {
+                maxDiscount = Math.max(maxDiscount, perServer.get());
+            }
+            var defaultGroup = discountsService.computeDefaultGroupDiscount(userId);
+            if (defaultGroup.isPresent() && defaultGroup.get() > 0) {
+                maxDiscount = Math.max(maxDiscount, defaultGroup.get());
+            }
+            if (maxDiscount <= 0) {
+                return null;
+            }
+            return (float) (Math.round(basePrice * (1 - Math.min(maxDiscount, 100.0) / 100.0) * 100.0) / 100.0);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     public List<OnDemandRequestResponse> getUserRequests(Long userId) {
         List<OnDemandRequest> requests = onDemandRequestRepository.findByUser_IdOrderByRequestDateDesc(userId);
         return convertToResponseList(requests);

@@ -15,7 +15,9 @@ import com.myservers.backend.servers.entities.SubscrptionState;
 import com.myservers.backend.servers.repositories.CodeRepository;
 import com.myservers.backend.servers.repositories.ServerRepository;
 import com.myservers.backend.servers.repositories.SubscriptionRepository;
-import jakarta.transaction.Transactional;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.PageRequest;
+import com.myservers.backend.users.services.WalletService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
@@ -38,6 +40,8 @@ public class CodesService {
     private Environment env;
     @Autowired
     private VerificationCodeService verificationCodeService;
+    @Autowired
+    private WalletService walletService;
     public Code saveCode(Code p)
     {
 
@@ -84,7 +88,6 @@ public class CodesService {
          var codes=codeRepository.findByOriginServer_Id(Long.valueOf(serverID));
        codes.forEach(code->{
            try {
-               System.out.println("Processing code: ID=" + code.getId() + ", Price=" + code.getPrice() + ", Duration=" + code.getSubscriptionDuration());
                codesList.add(CodeBasicResponse.builder()
                                .id(Math.toIntExact(code.getId()))
                                .date_creation(code.getDateCreation())
@@ -96,7 +99,6 @@ public class CodesService {
                                .purchased_on(code.getPurchasedOn())
                                .build());
            } catch (Exception e) {
-               System.out.println("Error processing code: " + e.getMessage());
                throw new RuntimeException(e);
            }
        });
@@ -132,65 +134,139 @@ public class CodesService {
         codeRepository.deleteById(id);
     }
 
-    public Optional<Code> getAvailableCodeBySpecifications(int server_id, Integer duration, Integer price) {
-        return Optional.ofNullable(codeRepository.findFirstByOriginServer_IdAndSubscriptionDurationAndPriceOrderByDateCreationAsc(Long.valueOf(server_id), duration, price.floatValue()));
+    /**
+     * Reserves one AVAILABLE code matching the server, duration and price.
+     *
+     * <p>The previous lookup ignored the code state, so it always returned the oldest matching code,
+     * even one already sold or deleted, and several customers could receive the same code. The
+     * reservation is now a conditional update, so two concurrent buyers never get the same code.</p>
+     */
+    @Transactional
+    public Optional<Code> reserveAvailableCode(long serverId, Integer duration, Float price) {
+        List<Code> candidates = codeRepository.findByOriginServer_IdAndSubscriptionDurationAndPriceAndStateOrderByDateCreationAsc(
+                serverId, duration, price, CodeState.AVAILABLE, PageRequest.of(0, 10));
+        for (Code candidate : candidates) {
+            if (codeRepository.compareAndSetState(candidate.getId(), CodeState.AVAILABLE, CodeState.REQUESTED, new Date()) == 1) {
+                return codeRepository.findById(candidate.getId());
+            }
+        }
+        return Optional.empty();
     }
 
-
-
+    /**
+     * Pays a pending purchase from the balance of the buyer, atomically.
+     *
+     * <p>Fixes: completed purchases could be paid again (double charge); every exception, including
+     * "insufficient balance", was swallowed so callers reported success; balance and code updates
+     * were not atomic and not protected against concurrent requests.</p>
+     *
+     * @return the amount debited
+     */
     @Transactional
-    public void payCode(User user,  Subscription s) {
-try{
-        Code code = s.getRelatedCode();
-        // Determine payable amount: use discounted price if available, otherwise original code price
-        double codePrice = code.getPrice() != null ? code.getPrice().doubleValue() : 0.0;
-        double payable = s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount() : codePrice;
-
-        // Check if the user has sufficient balance
-        if (user.getBalance() < payable) {
-            throw new RuntimeException("Insufficient balance");
+    public double payCode(Integer userId, Long subscriptionId) {
+        User buyer = walletService.lock(userId);
+        Subscription subscription = subscriptionRepository.findByIdForUpdate(subscriptionId)
+                .orElseThrow(() -> new IllegalArgumentException("Purchase not found"));
+        if (subscription.getPurchaser() == null || !subscription.getPurchaser().getId().equals(userId)) {
+            throw new IllegalArgumentException("Purchase not found");
+        }
+        if (subscription.getState() == SubscrptionState.COMPLETED) {
+            throw new PurchaseAlreadyCompletedException();
+        }
+        if (subscription.getState() != SubscrptionState.INPROCESS) {
+            throw new CodeNoLongerAvailableException();
         }
 
-        // Update user balance using the payable amount (cast to float for balance type)
-        user.setBalance((float) (user.getBalance() - payable));
-        userRepository.save(user);
-System.out.println("User with ID: " + user.getId() + " new balance: " + user.getBalance());
-        // Mark product as purchased
-        code.setState(CodeState.PURCHASED);
-        codeRepository.save(code);
-System.out.println("Code with ID: " + code.getId() + " marked as PURCHASED");
-        s.setState(SubscrptionState.COMPLETED);
-        subscriptionRepository.save(s);}
-catch (Exception e){System.out.println(e.getMessage());}
+        Code code = subscription.getRelatedCode();
+        double codePrice = code.getPrice() != null ? code.getPrice().doubleValue() : 0.0;
+        double payable = subscription.getPriceAfterDiscount() != null ? subscription.getPriceAfterDiscount() : codePrice;
+
+        Date now = new Date();
+        // Claim the reserved code atomically: fails when it was released, sold or deleted meanwhile,
+        // so a customer is never charged for a code they will not receive.
+        if (codeRepository.compareAndSetState(code.getId(), CodeState.REQUESTED, CodeState.PURCHASED, now) != 1) {
+            throw new CodeNoLongerAvailableException();
+        }
+        codeRepository.markPurchasedOn(code.getId(), now);
+
+        // Throws InsufficientBalanceException, which rolls the whole purchase back.
+        walletService.debit(buyer, payable);
+
+        if (subscriptionRepository.compareAndSetState(subscription.getIdSubscription(),
+                SubscrptionState.INPROCESS, SubscrptionState.COMPLETED, now) != 1) {
+            throw new PurchaseAlreadyCompletedException();
+        }
+        return payable;
     }
 
+    public static class PurchaseAlreadyCompletedException extends RuntimeException {
+        public PurchaseAlreadyCompletedException() {
+            super("Ce code est déjà payé. Vous pouvez le retrouver dans la page des achats.");
+        }
+    }
+
+    public static class CodeNoLongerAvailableException extends RuntimeException {
+        public CodeNoLongerAvailableException() {
+            super("This code is no longer available. Please start a new purchase.");
+        }
+    }
+
+    /**
+     * Updates a code without ever changing its state.
+     *
+     * <p>This method used to force {@code state = AVAILABLE}. Editing a price group in the admin screen
+     * sends every code of the group here, so sold, reserved and deleted codes went back on sale.
+     * Now sold codes only accept a corrected value, deleted codes are left untouched, and the state
+     * of every code is preserved.</p>
+     */
+    @Transactional
     public GeneralResponse updateCode(CodeDetails codeDetails, User user) {
+        try {
+            Code code = codeRepository.findById(Long.valueOf(codeDetails.getId()))
+                    .orElseThrow(() -> new IllegalArgumentException("Code not found"));
 
-        try{ var code=codeRepository.getReferenceById(Long.valueOf(codeDetails.getId()));
-System.out.println("Updating code with ID: " + codeDetails.getId()+ ", Value: " + codeDetails.getValue() + ", Price: " + codeDetails.getPrice() + ", Duration: " + codeDetails.getSubscription_duration() + ", Valid Until: " );
-        System.out.println("Current state: "+ !codeDetails.getValue().isBlank()+"&& "+ (codeDetails.getValue().length()>4));
-            if(!codeDetails.getValue().isBlank()&&codeDetails.getValue().length()>4){
-              System.out.println("Encrypting code value: " );
+            if (code.getState() == CodeState.DELETED) {
+                return GeneralResponse.builder()
+                        .result("unchanged: the code is deleted")
+                        .status(200L)
+                        .build();
+            }
 
-              code.setCode_value(EncryptionUtil.encrypt1(codeDetails.getValue(), Objects.requireNonNull(env.getProperty("security.AESKEY"))));}
+            String newValue = codeDetails.getValue();
+            boolean hasNewValue = newValue != null && !newValue.isBlank() && newValue.length() > 4;
+            if (hasNewValue) {
+                code.setCode_value(EncryptionUtil.encrypt1(newValue, Objects.requireNonNull(env.getProperty("security.AESKEY"))));
+            }
 
-            code.setState(CodeState.AVAILABLE);
+            if (code.getState() == CodeState.PURCHASED) {
+                // Price, cost and duration of a sold code belong to the sale record.
+                if (hasNewValue) {
+                    code.setLastest_Update(new Date());
+                    codeRepository.save(code);
+                }
+                return GeneralResponse.builder()
+                        .result(hasNewValue ? "success" : "unchanged: the code is already sold")
+                        .status(200L)
+                        .build();
+            }
+
             code.setPrice((float) codeDetails.getPrice());
             code.setCost(codeDetails.getCost() != null ? (float) codeDetails.getCost() : null);
             code.setSubscriptionDuration((int) codeDetails.getSubscription_duration());
-            saveCode(code);
+            code.setLastest_Update(new Date());
+            codeRepository.save(code);
             return GeneralResponse.builder()
                     .result("success")
                     .status(200L)
                     .build();
-        }
-        catch (Exception e){
-            e.printStackTrace();
+        } catch (Exception e) {
             return GeneralResponse.builder()
                     .status(500L)
                     .result("erreur serveur: " + e.getMessage())
                     .trueFalse(false)
-                    .build();}}
+                    .build();
+        }
+    }
 
 
 

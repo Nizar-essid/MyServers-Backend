@@ -18,6 +18,31 @@ import java.util.Optional;
 
 public interface CodeRepository extends JpaRepository<Code, Long> {
 
+    /** Candidates for a purchase: only AVAILABLE codes, oldest first. */
+    List<Code> findByOriginServer_IdAndSubscriptionDurationAndPriceAndStateOrderByDateCreationAsc(
+            Long serverId, Integer subscriptionDuration, Float price, CodeState state,
+            org.springframework.data.domain.Pageable pageable);
+
+    /**
+     * Atomically moves a code from {@code expected} to {@code target}. Returns 1 when this caller won,
+     * 0 when another transaction changed the code first.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Code c set c.state = :target, c.lastest_Update = :now where c.id = :id and c.state = :expected")
+    int compareAndSetState(@Param("id") Long id, @Param("expected") CodeState expected,
+                           @Param("target") CodeState target, @Param("now") Date now);
+
+    @Modifying(flushAutomatically = true)
+    @Query("update Code c set c.purchasedOn = :now where c.id = :id")
+    int markPurchasedOn(@Param("id") Long id, @Param("now") Date now);
+
+    @Query("select c from Code c where c.state = :requested " +
+           "and (c.lastest_Update is null or c.lastest_Update < :graceCutoff) and not exists " +
+           "(select s from Subscription s where s.relatedCode = c and s.state = :inProcess)")
+    List<Code> findReservedWithoutPendingPurchase(@Param("requested") CodeState requested,
+                                                  @Param("inProcess") com.myservers.backend.servers.entities.SubscrptionState inProcess,
+                                                  @Param("graceCutoff") Date graceCutoff);
+
 //    @Query("select c.price,c.subscription_duration,COUNT(c.id) from Code c  GROUP BY c.subscription_duration")
     List<Code> findByOriginServerId(Long id);
 

@@ -18,7 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.ArrayList;
 import java.util.List;
 
-@CrossOrigin(origins = "*", exposedHeaders = "**")
 @RestController
 @RequestMapping("/api/v1/servers/categories")
 @RequiredArgsConstructor

@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 @RestController
 @RequestMapping("/api/v1/demo")
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class DemoController {
 
     @GetMapping("/hello")

@@ -48,7 +48,6 @@ public class UserService {
             if (passwd == null || passwd.trim().isEmpty()) {
                 passwd = generateRandomPassword();
             }
-            System.out.println("Generated Password: " + passwd); // For debugging; remove in production
 
             User user = User.builder()
                     .firstname(firstname)
@@ -127,7 +126,7 @@ public class UserService {
     }
 
     public int countAdmin(){
-        return userRepository.countByRole("ADMIN");
+        return (int) userRepository.countByRole(com.myservers.backend.security.auth.entities.Role.ADMIN);
     }
 
     public User getUserId(Integer id){

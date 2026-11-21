@@ -2,6 +2,9 @@ package com.myservers.backend.security.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.myservers.backend.exceptions.ErrorResponse;
+import com.myservers.backend.security.auth.entities.Role;
+import com.myservers.backend.security.auth.entities.User;
+import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -10,91 +13,102 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.List;
+import java.util.NoSuchElementException;
+
+/**
+ * Authenticates requests carrying {@code Authorization: Bearer <access token>}.
+ *
+ * <p>Invalid, forged or non-access tokens are rejected with 401 (they used to be silently
+ * ignored, producing empty 200 responses). Tokens and headers are never logged.</p>
+ */
+@Slf4j
 @Component
 @RequiredArgsConstructor
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
+
+    /** Public endpoints: never evaluate a bearer header there, even a stale one. */
+    private static final List<String> PUBLIC_PREFIXES = List.of(
+            "/api/v1/auth/login_mfa_",
+            "/api/v1/auth/verify_mfa",
+            "/api/v1/auth/reset_password",
+            "/api/v1/auth/changePassword",
+            "/api/v1/files/basic/open/",
+            "/api/v1/files/basic/applications/icons/",
+            "/api/v1/applications/icons/");
+
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
-    protected void doFilterInternal(
-            @NonNull HttpServletRequest request,
-            @NonNull HttpServletResponse response,
-            @NonNull FilterChain filterChain
-    ) throws ServletException, IOException {
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return PUBLIC_PREFIXES.stream().anyMatch(path::startsWith);
+    }
 
-        try{
-        System.out.println("=== DEBUG: JWT Filter ===");
-        System.out.println("Request URI: " + request.getRequestURI());
-        System.out.println("Request method: " + request.getMethod());
-
-        final String authHeader = request.getHeader("authorization");
-        System.out.println("Authorization header: " + authHeader);
-
-        final String jwt;
-        final String userEmail;
-
+    @Override
+    protected void doFilterInternal(@NonNull HttpServletRequest request,
+                                    @NonNull HttpServletResponse response,
+                                    @NonNull FilterChain filterChain) throws ServletException, IOException {
+        final String authHeader = request.getHeader("Authorization");
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            System.out.println("No valid authorization header found");
             filterChain.doFilter(request, response);
             return;
         }
-        jwt = authHeader.substring(7);
-        System.out.println("JWT token extracted");
 
-        userEmail=jwtService.extractUserEmail(jwt);
-        System.out.println("User email: " + userEmail);
-
-        if(userEmail!=null && SecurityContextHolder.getContext().getAuthentication()==null)
-        {
-            System.out.println("Loading user details for: " + userEmail);
-            UserDetails userDetails=this.userDetailsService.loadUserByUsername(userEmail);
-            System.out.println("User authorities: " + userDetails.getAuthorities());
-
-            if(jwtService.isTokenValid(jwt,userDetails)){
-                System.out.println("Token is valid");
-                UsernamePasswordAuthenticationToken authToken=new UsernamePasswordAuthenticationToken(userDetails,null,userDetails.getAuthorities());
-                authToken.setDetails(
-                        new WebAuthenticationDetailsSource().buildDetails(request)
-                );
-                System.out.println("Setting authentication with authorities: " + authToken.getAuthorities());
-
-                SecurityContextHolder.getContext().setAuthentication(authToken);
-                System.out.println("Authentication set successfully");
-            } else {
-                System.out.println("Token is invalid");
+        final String jwt = authHeader.substring(7).trim();
+        try {
+            Claims claims = jwtService.extractAllClaims(jwt);
+            if (!jwtService.isAccessToken(claims) || claims.getSubject() == null) {
+                reject(response, HttpStatus.UNAUTHORIZED, "Invalid token");
+                return;
             }
-        } else {
-            System.out.println("User email is null or authentication already exists");
+
+            if (SecurityContextHolder.getContext().getAuthentication() == null) {
+                UserDetails userDetails = userDetailsService.loadUserByUsername(claims.getSubject());
+
+                if (userDetails instanceof User user && user.getRole() == Role.USER && !user.isState()) {
+                    reject(response, HttpStatus.FORBIDDEN, "Account disabled");
+                    return;
+                }
+
+                var authToken = new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
+                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                SecurityContextHolder.getContext().setAuthentication(authToken);
+            }
+        } catch (ExpiredJwtException ex) {
+            reject(response, HttpStatus.UNAUTHORIZED, "Token expired");
+            return;
+        } catch (JwtException | IllegalArgumentException ex) {
+            reject(response, HttpStatus.UNAUTHORIZED, "Invalid token");
+            return;
+        } catch (UsernameNotFoundException | NoSuchElementException ex) {
+            reject(response, HttpStatus.UNAUTHORIZED, "Unknown account");
+            return;
         }
 
-        System.out.println("=== END DEBUG: JWT Filter ===");
-        filterChain.doFilter(request,response);
-    } catch (ExpiredJwtException ex) {
-            handleException(response, ex);
-    } catch (JwtException | IllegalArgumentException e) {
-        // Handle other JWT exceptions if needed
+        filterChain.doFilter(request, response);
     }
-}
 
-    private void handleException(HttpServletResponse response, ExpiredJwtException ex) throws IOException {
-        response.setStatus(HttpStatus.UNAUTHORIZED.value());
-        response.setContentType("application/json");
-        response.getWriter().write(
-                new ObjectMapper().writeValueAsString(ErrorResponse.builder()
-                        .message("Token expired")
-                        .error(ex.getMessage())
-                        .build())
-        );
+    private void reject(HttpServletResponse response, HttpStatus status, String message) throws IOException {
+        SecurityContextHolder.clearContext();
+        response.setStatus(status.value());
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write(objectMapper.writeValueAsString(
+                ErrorResponse.builder().message(message).error(status.getReasonPhrase()).build()));
     }
 }

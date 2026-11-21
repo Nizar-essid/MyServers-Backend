@@ -38,7 +38,6 @@ import java.time.ZoneId;
 import java.util.*;
 import java.util.HashSet;
 
-@CrossOrigin(origins = "*", exposedHeaders = "**")
 
 @RestController
 @RequestMapping("/api/v1/servers/basic")
@@ -81,7 +80,6 @@ public class ServersController {
     @Autowired
     private com.myservers.backend.servers.services.DiscountsService discountsService;
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_servers")
     public AllServersRequestResponse getAllServers() {
         User user = authService.getUser();
@@ -151,7 +149,6 @@ public class ServersController {
                 .build();
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/check-access")
     public GeneralResponse checkServersAccess() {
         try {
@@ -171,7 +168,6 @@ public class ServersController {
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/buy_code")
     public GeneralResponse buyCode(@RequestBody Map<String, Object> requestBody) {
         User user = authService.getUser();
@@ -179,18 +175,24 @@ public class ServersController {
             return serverAccessDeniedResponse();
         }
 
-        Integer server_id = (Integer) requestBody.get("server_id");
-        Integer duration = (Integer) requestBody.get("duration");
-        Integer price = (Integer) requestBody.get("price");
+        if (!(requestBody.get("server_id") instanceof Number serverIdValue)
+                || !(requestBody.get("duration") instanceof Number durationValue)
+                || !(requestBody.get("price") instanceof Number priceValue)) {
+            throw new ApiRequestException("server_id, duration and price are required", HttpStatus.BAD_REQUEST);
+        }
+        long server_id = serverIdValue.longValue();
+        Integer duration = durationValue.intValue();
+        Float price = priceValue.floatValue();
 
-        Server server = serversService.getServer(Long.valueOf(server_id)).orElseThrow(
+        Server server = serversService.getServer(server_id).orElseThrow(
                 () -> new ApiRequestException("Server does not exist", HttpStatus.NOT_FOUND)
         );
         if (!serverAccessRestrictionService.hasServerAccessForUser(user, server.getId())) {
             return serverAccessDeniedResponse();
         }
 
-        var code = codesService.getAvailableCodeBySpecifications(Math.toIntExact(server.getId()), duration, price).orElseThrow(
+        // Atomically reserves an AVAILABLE code (the old lookup ignored the state and re-sold sold codes).
+        var code = codesService.reserveAvailableCode(server.getId(), duration, price).orElseThrow(
                 () -> new ApiRequestException("No available code Found", HttpStatus.NOT_FOUND)
         );
 
@@ -228,8 +230,6 @@ public class ServersController {
                 .discountPercentage(discountPercentageComputed)
                 .build();
         subscriptionRepository.save(s);
-        code.setState(CodeState.REQUESTED);
-        codeRepository.save(code);
         try {
             this.sendCodeBuyerVerificationEmail(user.getFirstname()+" "+user.getLastname(), user.getEmail(), "Validation d'achat d'un code " + server.getName_serv(), s.getVerificationCode(), server.getName_serv(),code.getSubscriptionDuration()+" mois");
         } catch (Exception e) {
@@ -250,14 +250,11 @@ public class ServersController {
 
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/verifyPurchaseValidity")
     public GeneralResponse verifyPurchaseValidity(@RequestBody Map<String, Object> requestBody) {
         try {
-          System.out.println("before Received verification code: ");
 
           String verificationCode = (String) requestBody.get("verificationCode");
-            System.out.println("Received verification code: " + verificationCode);
             User user = authService.getUser();
             if (verificationCodeService.isTokenExpired(verificationCode)) {
               System.out.println("Verification code expired: " );
@@ -272,7 +269,6 @@ public class ServersController {
             // Check if subscription exists in COMPLETED state (already paid)
             var completedSubscription = subscriptionService.getSubscription(verificationCode, Long.valueOf(user.getId()));
             if (completedSubscription.isPresent() && completedSubscription.get().getState() == SubscrptionState.COMPLETED) {
-                System.out.println("Subscription is already completed for code: " + verificationCode);
                 return GeneralResponse.builder()
                         .result("Ce code est déjà payé. Vous pouvez le retrouver dans la page des achats.")
                         .trueFalse(false)
@@ -317,7 +313,6 @@ return GeneralResponse.builder()
 
 
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/getCodeShortDetails")
     public GeneralResponse getCodeShortDetails(@RequestBody Map<String, Object> requestBody) {
         try {
@@ -364,7 +359,6 @@ return GeneralResponse.builder()
 
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/payServerCodeByAccount")
     public GeneralResponse payServerCodeByAccount(@RequestBody Map<String, Object> requestBody) {
         try {
@@ -381,17 +375,32 @@ return GeneralResponse.builder()
             var subscription=this.subscriptionService.getSubscription(verificationCode, Long.valueOf(user.getId()))
                     .orElseThrow(()-> new ApiRequestException("invalid Code", HttpStatus.NOT_ACCEPTABLE));
 
-double payable = subscription.getPriceAfterDiscount() != null ? subscription.getPriceAfterDiscount() : (subscription.getRelatedCode().getPrice() != null ? subscription.getRelatedCode().getPrice().doubleValue() : 0.0);
-if(user.getBalance()<payable)
-    return GeneralResponse.builder()
-            .result("insufficient balance")
-            .status(400L)
-            .trueFalse(false)
-            .build();
+            double payable;
+            try {
+                // Atomic: refuses completed purchases (no more double charge), locks the buyer's balance,
+                // and rolls everything back on failure.
+                payable = codesService.payCode(user.getId(), subscription.getIdSubscription());
+            } catch (CodesService.PurchaseAlreadyCompletedException e) {
+                return GeneralResponse.builder()
+                        .result(e.getMessage())
+                        .status(200L)
+                        .trueFalse(false)
+                        .build();
+            } catch (com.myservers.backend.users.services.WalletService.InsufficientBalanceException e) {
+                return GeneralResponse.builder()
+                        .result("insufficient balance")
+                        .status(400L)
+                        .trueFalse(false)
+                        .build();
+            } catch (CodesService.CodeNoLongerAvailableException e) {
+                return GeneralResponse.builder()
+                        .result(e.getMessage())
+                        .status(409L)
+                        .trueFalse(false)
+                        .build();
+            }
 
             try {
-                // Pay using the previously computed payable amount
-                codesService.payCode(user,subscription);
 
                 // Create a user-specific notification about successful purchase and balance deduction
                 String title = "Achat confirmé";
@@ -427,18 +436,16 @@ if(user.getBalance()<payable)
                         adminIds,
                         null
                 );
-
-                return GeneralResponse.builder()
-                        .result("Success")
-                        .status(200L)
-                        .trueFalse(true)
-                        .build();
             } catch (RuntimeException e) {
-                return GeneralResponse.builder()
-                        .result("Erreur serveur"+e.getMessage())
-                        .status(500L)
-                        .trueFalse(false)
-                        .build();            }
+                // The payment is already committed: a notification failure must not report it as failed.
+                System.err.println("Purchase notifications failed: " + e.getMessage());
+            }
+
+            return GeneralResponse.builder()
+                    .result("Success")
+                    .status(200L)
+                    .trueFalse(true)
+                    .build();
 
         } catch (Exception e) {
             System.out.println(e.getMessage());
@@ -461,7 +468,6 @@ if(user.getBalance()<payable)
     }
 
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/getPurshasedCodes")
     public GeneralResponse getPurshasedCodes() {
         try {
@@ -528,7 +534,6 @@ if(user.getBalance()<payable)
 
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/stat")
     public GetStatisticsResponse getStatistics() {
       //  System.out.println("hello from statistics controller");
@@ -600,7 +605,6 @@ if(user.getBalance()<payable)
 
     // ==================== ON-DEMAND ENDPOINTS ====================
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/create_on_demand_request")
     public GeneralResponse createOnDemandRequest(@RequestBody Map<String, Object> requestBody) {
         try {
@@ -652,7 +656,6 @@ if(user.getBalance()<payable)
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @GetMapping("/get_my_on_demand_requests")
     public GeneralResponse getMyOnDemandRequests() {
         try {
@@ -679,7 +682,6 @@ if(user.getBalance()<payable)
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/cancel_on_demand_request")
     public GeneralResponse cancelOnDemandRequest(@RequestBody Map<String, Object> requestBody) {
         try {

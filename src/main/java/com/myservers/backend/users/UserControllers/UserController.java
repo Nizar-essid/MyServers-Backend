@@ -25,6 +25,7 @@ import java.util.Map;
 @RequestMapping("/api/v1/users/basic")
 
 @Service
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class UserController {
 
     @Autowired
@@ -33,7 +34,6 @@ public class UserController {
   private DtoService dtoService;
     @Autowired
     private JwtService authService;
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/get_users")
     public GeneralResponse getUsers(@RequestBody Map<String,Object> RequestBodey){
         try{
@@ -70,7 +70,6 @@ public class UserController {
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping(value="/add_users", consumes = MediaType.APPLICATION_JSON_VALUE)
 
     public GeneralResponse addUser(@RequestBody Map<String,Object> RequestBodey){
@@ -109,7 +108,6 @@ public class UserController {
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/delete_users/{id}")
     public GeneralResponse deleteUser(@PathVariable("id") Integer userId){
         try{
@@ -120,7 +118,7 @@ public class UserController {
                         .result("parametre is required")
                         .build();
             }
-            if ("ADMIN".equals(user.getRole())) {
+            if (user.getRole() == com.myservers.backend.security.auth.entities.Role.ADMIN) {
                 int adminCount = userService.countAdmin();
                 if (adminCount <= 1) {
                     return GeneralResponse.builder()
@@ -152,7 +150,6 @@ public class UserController {
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/upadteRole_users/{id}")
 
     public GeneralResponse upadateUserRole(@RequestBody Map<String, Object> requestBody){
@@ -182,7 +179,6 @@ public class UserController {
     }
 
 /////////////upadtePasswd_users///////////
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/upadtePasswd_users")
 
     public GeneralResponse upadatePassword(@RequestBody Map<String, Object> requestBody){
@@ -228,7 +224,6 @@ public class UserController {
     }
 
     /////////////upadtePasswd_users///////////
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/upadteBalance_users")
 
     public GeneralResponse upadateBalance(@RequestBody Map<String, Object> requestBody){
@@ -274,7 +269,6 @@ public class UserController {
     }
 
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/toggle_status_users/{id}")
     public GeneralResponse toggleUserStatus(@PathVariable("id") Integer userId) {
         try {
@@ -312,7 +306,6 @@ public class UserController {
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/updatePhone_users")
     public GeneralResponse updatePhoneNumber(@RequestBody Map<String, Object> requestBody) {
         try {
@@ -377,7 +370,6 @@ public class UserController {
         }
     }
 
-    @CrossOrigin(origins = "*", exposedHeaders = "**")
     @PostMapping("/search_users")
     public GeneralResponse searchUser(@RequestBody Map<String, Object> requestBody) {
         try {
@@ -438,7 +430,7 @@ public class UserController {
     }
   }
 
-  @CrossOrigin(origins = "*", exposedHeaders = "**")
+  @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
   @PostMapping("/changeUserPassword")
   public GeneralResponse changeUserPassword(@RequestBody Map<String, Object> requestBody) {
     try {

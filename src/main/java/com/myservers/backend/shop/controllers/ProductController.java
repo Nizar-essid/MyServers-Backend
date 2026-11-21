@@ -14,10 +14,10 @@ import org.springframework.web.bind.annotation.*;
 import java.util.ArrayList;
 import java.util.List;
 
-@CrossOrigin(origins = "*", exposedHeaders = "**")
 @RestController
 @RequestMapping("/api/v1/shop/admin/products")
 @RequiredArgsConstructor
+@org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class ProductController {
 
     private final ProductService productService;

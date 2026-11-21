@@ -1,117 +1,153 @@
 package com.myservers.backend.security.config;
 
-import com.auth0.jwt.JWT;
-import com.auth0.jwt.interfaces.DecodedJWT;
 import com.myservers.backend.exceptions.ApiRequestException;
-import com.myservers.backend.security.auth.dataTypes.AuthenticationResponse;
-import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.entities.Admin;
+import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.repositories.UserRepository;
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
 import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
-import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
-import org.springframework.security.core.AuthenticationException;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.security.Key;
+import javax.crypto.SecretKey;
+import java.time.Duration;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
+/**
+ * Issues and validates JWTs.
+ *
+ * <p>Every token carries a {@code typ} claim. Only {@code access} tokens authenticate API
+ * requests; password-reset tokens can no longer be replayed as session tokens.</p>
+ */
 @Service
 public class JwtService {
-    @Autowired
-    UserRepository userRepository;
-    private static final String SECRET_KEY="tSaJMLRUW0ZOmvlmH9eOai1DyIaIGeAWIqEs3lWy9Ghgx7hUNjJ8Iv9JBjEg536O3lwou2SZssZxOFxYP7kSS/XGs0";
+
+    public static final String TYPE_CLAIM = "typ";
+    public static final String TYPE_ACCESS = "access";
+    public static final String TYPE_PASSWORD_RESET = "pwd_reset";
+
+    private final UserRepository userRepository;
+    private final SecretKey signingKey;
+    private final Duration accessTokenTtl;
+    private final Duration passwordResetTtl;
+
+    public JwtService(UserRepository userRepository,
+                      @Value("${security.jwt.secret}") String base64Secret,
+                      @Value("${security.jwt.access-token-ttl:PT36H}") Duration accessTokenTtl,
+                      @Value("${security.jwt.password-reset-ttl:PT15M}") Duration passwordResetTtl) {
+        this.userRepository = userRepository;
+        byte[] keyBytes = Decoders.BASE64.decode(Objects.requireNonNull(base64Secret, "security.jwt.secret is required"));
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException("security.jwt.secret must be a base64 value of at least 256 bits");
+        }
+        this.signingKey = Keys.hmacShaKeyFor(keyBytes);
+        this.accessTokenTtl = accessTokenTtl;
+        this.passwordResetTtl = passwordResetTtl;
+    }
+
+    public SecretKey getSigningKey() {
+        return signingKey;
+    }
 
     public String extractUserEmail(String token) {
-        return String.valueOf(extractClaim(token, Claims::getSubject));
-    }
-    public  String generateToken(UserDetails userDetails){
-        return generateToken( new HashMap<>(), userDetails);
-    }
-    public  String generateToken(Map<String,Object> extraClaims, UserDetails userDetails){
-       return Jwts.builder()
-               .claims(extraClaims)
-               .subject(userDetails.getUsername())
-               .issuedAt(new Date(System.currentTimeMillis()))
-               .expiration(new Date(System.currentTimeMillis()+1000*60*24*30*3))
-               .signWith(getSigningKey(), SignatureAlgorithm.HS256)
-               .compact();
+        return extractClaim(token, Claims::getSubject);
     }
 
-    public<T> T extractClaim(String token, Function<Claims,T> claimsResolver){
-final Claims claims=extractAllClaims(token);
-return  claimsResolver.apply(claims);
+    public String generateToken(UserDetails userDetails) {
+        return generateToken(new HashMap<>(), userDetails);
     }
-    private Claims extractAllClaims(String token) throws AuthenticationException {
+
+    public String generateToken(Map<String, Object> extraClaims, UserDetails userDetails) {
+        Map<String, Object> claims = new HashMap<>(extraClaims);
+        claims.put(TYPE_CLAIM, TYPE_ACCESS);
+        long now = System.currentTimeMillis();
+        return Jwts.builder()
+                .claims(claims)
+                .subject(userDetails.getUsername())
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + accessTokenTtl.toMillis()))
+                .signWith(signingKey, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    public String generatePasswordResetToken(User user) {
+        long now = System.currentTimeMillis();
+        return Jwts.builder()
+                .claim(TYPE_CLAIM, TYPE_PASSWORD_RESET)
+                .subject(user.getEmail())
+                .issuedAt(new Date(now))
+                .expiration(new Date(now + passwordResetTtl.toMillis()))
+                .signWith(signingKey, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
+        return claimsResolver.apply(extractAllClaims(token));
+    }
+
+    /** Parses and verifies signature and expiry; throws {@link JwtException} when invalid. */
+    public Claims extractAllClaims(String token) {
         return Jwts.parser()
-              .setSigningKey(getSigningKey())
-              .build()
-              .parseSignedClaims(token)
-              .getPayload();
-
-
+                .verifyWith(signingKey)
+                .build()
+                .parseSignedClaims(token)
+                .getPayload();
     }
 
-    private Key getSigningKey() {
-        byte[] keyBytes= Decoders.BASE64.decode(SECRET_KEY);
-        return Keys.hmacShaKeyFor(keyBytes);
+    public boolean isAccessToken(Claims claims) {
+        return TYPE_ACCESS.equals(claims.get(TYPE_CLAIM, String.class));
     }
 
-    public boolean isTokenValid(String Token,UserDetails userDetails){
-        String username=extractUserEmail(Token);
-//        System.out.println("isTokenValid:"+(username.equals(userDetails.getUsername())&& !isTokenExpired(Token)));
-
-        return(username.equals(userDetails.getUsername())&& !isTokenExpired(Token));
-
-    }
-    public boolean isTokenExpired(String token){
-        //System.out.println("isTokenExpired:"+extractExpiration(token).before(new Date()));
-        return extractExpiration(token).before(new Date());
-
-    }
-
-    private Date extractExpiration(String token) {
-        return (Date) extractClaim(token,Claims::getExpiration);
-    }
-
-    protected Boolean isTokenExpiredV1(String jwt){
-        DecodedJWT jwtdecoded = JWT.decode(jwt);
-        if( jwtdecoded.getExpiresAt().before(new Date())) {
-          return true;
+    /**
+     * Returns the subject of a valid, unexpired password-reset token, or {@code null}.
+     */
+    public String validatePasswordResetToken(String token) {
+        try {
+            Claims claims = extractAllClaims(token);
+            if (!TYPE_PASSWORD_RESET.equals(claims.get(TYPE_CLAIM, String.class))) {
+                return null;
+            }
+            return claims.getSubject();
+        } catch (JwtException | IllegalArgumentException e) {
+            return null;
         }
-        return  false;
     }
 
+    public boolean isTokenValid(String token, UserDetails userDetails) {
+        Claims claims = extractAllClaims(token);
+        return isAccessToken(claims)
+                && userDetails.getUsername().equals(claims.getSubject())
+                && claims.getExpiration().after(new Date());
+    }
+
+    public boolean isTokenExpired(String token) {
+        try {
+            return extractAllClaims(token).getExpiration().before(new Date());
+        } catch (io.jsonwebtoken.ExpiredJwtException e) {
+            return true;
+        }
+    }
 
     @Transactional(readOnly = true)
     public User getUser() {
-        return (User) userRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
-                .orElseThrow(()-> new ApiRequestException("user not exist",HttpStatus.NOT_FOUND));
+        return userRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
+                .orElseThrow(() -> new ApiRequestException("user not exist", HttpStatus.NOT_FOUND));
     }
 
     @Transactional(readOnly = true)
     public Admin getAdmin() {
         return (Admin) userRepository.findByEmail(SecurityContextHolder.getContext().getAuthentication().getName())
-                .orElseThrow(()-> new ApiRequestException("admin not exist",HttpStatus.NOT_FOUND));
-    }
-
-    public String generatePasswordResetToken(User user) {
-        return Jwts.builder()
-                .setSubject(user.getEmail())
-                .setIssuedAt(new Date())
-                .setExpiration(new Date(System.currentTimeMillis() + 1000 * 60 * 15)) // Token valid for 15 minutes
-                .signWith(getSigningKey(), SignatureAlgorithm.HS256)
-                .compact();
+                .orElseThrow(() -> new ApiRequestException("admin not exist", HttpStatus.NOT_FOUND));
     }
 }
