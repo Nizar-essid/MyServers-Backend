@@ -46,6 +46,19 @@ public class EncryptionUtil {
         return Base64.getEncoder().encodeToString(encryptedWithIv);
     }
 
+    /**
+     * Decrypts a value produced by {@link #encrypt1}: Base64(IV[16] + AES/CBC/PKCS5 ciphertext).
+     * Lets the server reveal a code to its owner, so the frontend no longer needs the key.
+     */
+    public static String decrypt1(String encryptedWithIv, String key) throws Exception {
+        byte[] all = Base64.getDecoder().decode(encryptedWithIv);
+        byte[] iv = java.util.Arrays.copyOfRange(all, 0, 16);
+        byte[] cipherText = java.util.Arrays.copyOfRange(all, 16, all.length);
+        Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
+        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key.getBytes(), "AES"), new IvParameterSpec(iv));
+        return new String(cipher.doFinal(cipherText), java.nio.charset.StandardCharsets.UTF_8);
+    }
+
     // Decrypt the value (for testing purposes in Spring Boot side)
     public static String decrypt(String encryptedData, String key) throws Exception {
         SecretKeySpec secretKey = new SecretKeySpec(key.getBytes(), "AES");

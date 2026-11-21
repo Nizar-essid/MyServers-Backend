@@ -18,6 +18,11 @@ import java.util.Optional;
 
 public interface CodeRepository extends JpaRepository<Code, Long> {
 
+    @Query("select new com.myservers.backend.servers.api.CodeStockRow(c.originServer.id, c.subscriptionDuration, c.price, c.state, count(c)) " +
+           "from Code c where c.state <> com.myservers.backend.servers.entities.CodeState.DELETED " +
+           "group by c.originServer.id, c.subscriptionDuration, c.price, c.state")
+    List<com.myservers.backend.servers.api.CodeStockRow> stockSummary();
+
     /** Candidates for a purchase: only AVAILABLE codes, oldest first. */
     List<Code> findByOriginServer_IdAndSubscriptionDurationAndPriceAndStateOrderByDateCreationAsc(
             Long serverId, Integer subscriptionDuration, Float price, CodeState state,
