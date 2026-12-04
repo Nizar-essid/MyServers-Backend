@@ -36,6 +36,9 @@ public class NotificationController {
     @Autowired
     private UserRepository userRepository;
 
+    @Autowired
+    private com.myservers.backend.notifications.services.NotificationAudience notificationAudience;
+
     // Admin endpoints
     @PostMapping(value = "/admin/create", consumes = MediaType.APPLICATION_JSON_VALUE)
     public GeneralResponse createNotification(@RequestBody CreateNotificationRequest request) throws ParseException {
@@ -148,6 +151,7 @@ public class NotificationController {
             }
 
             notificationRepository.save(n);
+            notificationAudience.sync(n.getId()); // recipients follow the new target
             return GeneralResponse.builder()
                     .status(200L)
                     .result("Notification updated successfully")

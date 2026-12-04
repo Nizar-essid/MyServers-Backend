@@ -17,6 +17,14 @@ public interface NotificationRecipientRepository extends JpaRepository<Notificat
     @Query("SELECT nr FROM NotificationRecipient nr WHERE nr.user.id = :userId AND nr.notification.id = :notificationId")
     Optional<NotificationRecipient> findByUserIdAndNotificationId(@Param("userId") Integer userId, @Param("notificationId") Long notificationId);
 
+    @Query("SELECT nr FROM NotificationRecipient nr WHERE nr.notification.id = :notificationId")
+    List<NotificationRecipient> findByNotificationId(@Param("notificationId") Long notificationId);
+
+    /** Per notification: recipients, read, clicked. */
+    @Query("SELECT nr.notification.id, COUNT(nr), SUM(CASE WHEN nr.isRead = true THEN 1 ELSE 0 END), " +
+           "SUM(CASE WHEN nr.clickedAt IS NOT NULL THEN 1 ELSE 0 END) FROM NotificationRecipient nr GROUP BY nr.notification.id")
+    List<Object[]> recipientStats();
+
     @Query("SELECT nr FROM NotificationRecipient nr WHERE nr.user.id = :userId ORDER BY nr.receivedAt DESC")
     List<NotificationRecipient> findByUserId(@Param("userId") Integer userId);
 

@@ -41,6 +41,9 @@ public class NotificationService {
     @Autowired
     private UserGroupRepository userGroupRepository;
 
+    @Autowired
+    private NotificationAudience audience;
+
     @Transactional
     public GeneralResponse createNotification(CreateNotificationRequest request, Admin admin) {
         try {
@@ -101,39 +104,9 @@ public class NotificationService {
         }
     }
 
+    /** Delivers the notification to its target (all users, chosen users, or members of chosen groups). */
     private void createRecipients(Notification notification) {
-        List<User> targetUsers = new ArrayList<>();
-
-        if (notification.getTargetType() == NotificationTargetType.ALL_USERS) {
-            // Only get active users
-            targetUsers = userRepository.findByState(true);
-            System.out.println("Found " + targetUsers.size() + " active users for notification recipients");
-        } else if (notification.getTargetType() == NotificationTargetType.SPECIFIC_USERS) {
-            targetUsers = new ArrayList<>(notification.getTargetUsers());
-            System.out.println("Found " + targetUsers.size() + " specific users for notification recipients");
-        } else if (notification.getTargetType() == NotificationTargetType.SPECIFIC_USER_GROUPS) {
-            // Get users from specified groups
-            for (Long groupId : notification.getTargetUserGroups()) {
-                // This would need to be implemented based on your user group structure
-                // For now, we'll assume there's a method to get users by group
-                // targetUsers.addAll(userGroupRepository.findUsersByGroupId(groupId));
-            }
-            System.out.println("Found " + targetUsers.size() + " users from groups for notification recipients");
-        }
-
-        System.out.println("Creating " + targetUsers.size() + " notification recipients");
-
-        // Create recipients for all target users
-        for (User user : targetUsers) {
-            NotificationRecipient recipient = NotificationRecipient.builder()
-                    .notification(notification)
-                    .user(user)
-                    .build();
-            recipientRepository.save(recipient);
-            System.out.println("Created recipient for user ID: " + user.getId());
-        }
-
-        System.out.println("Finished creating notification recipients");
+        audience.sync(notification.getId());
     }
 
     public GeneralResponse getUserNotifications(Integer userId) {
