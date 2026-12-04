@@ -23,6 +23,12 @@ public interface CodeRepository extends JpaRepository<Code, Long> {
            "group by c.originServer.id, c.subscriptionDuration, c.price, c.state")
     List<com.myservers.backend.servers.api.CodeStockRow> stockSummary();
 
+    /** Rows of [serverId, duration, price, min cost, max cost] for AVAILABLE codes with a cost. */
+    @Query("select c.originServer.id, c.subscriptionDuration, c.price, min(c.cost), max(c.cost) from Code c " +
+           "where c.state = com.myservers.backend.servers.entities.CodeState.AVAILABLE and c.cost is not null " +
+           "group by c.originServer.id, c.subscriptionDuration, c.price")
+    List<Object[]> availableCostRanges();
+
     /** Candidates for a purchase: only AVAILABLE codes, oldest first. */
     List<Code> findByOriginServer_IdAndSubscriptionDurationAndPriceAndStateOrderByDateCreationAsc(
             Long serverId, Integer subscriptionDuration, Float price, CodeState state,
