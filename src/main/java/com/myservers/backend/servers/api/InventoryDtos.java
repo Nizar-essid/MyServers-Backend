@@ -62,7 +62,10 @@ public final class InventoryDtos {
                                List<String> invalid, List<String> duplicatesInBatch, List<String> alreadyInStock) {
     }
 
-    /** Changes the price point of every AVAILABLE code of a group (reserved and sold codes keep theirs). */
+    /**
+     * Changes the price point of every AVAILABLE code of a group (reserved and sold codes keep theirs).
+     * A null {@code cost} keeps each code's cost.
+     */
     public record GroupUpdateRequest(Integer fromDurationMonths, Double fromPrice,
                                      Integer durationMonths, Double price, Double cost) {
     }

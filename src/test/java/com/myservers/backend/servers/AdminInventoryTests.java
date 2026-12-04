@@ -190,6 +190,18 @@ class AdminInventoryTests {
     }
 
     @Test
+    void groupUpdateWithoutCostKeepsEachCodesCost() throws Exception {
+        mvc.perform(put("/api/v1/servers/admin/servers/" + server.getId() + "/code-groups")
+                        .header("Authorization", adminToken).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fromDurationMonths\":6,\"fromPrice\":12.3,\"durationMonths\":6,\"price\":14,\"cost\":null}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.updated").value(2));
+        assertThat(codeRepository.findByOriginServer_Id(server.getId()).stream()
+                .filter(c -> c.getState() == CodeState.AVAILABLE).map(Code::getCost).toList())
+                .containsExactlyInAnyOrder(8f, 9f);
+    }
+
+    @Test
     void visibilityHidesTheServerFromTheCatalog() throws Exception {
         mvc.perform(put("/api/v1/servers/admin/servers/" + server.getId() + "/visibility")
                         .header("Authorization", adminToken).contentType(MediaType.APPLICATION_JSON).content("{\"active\":false}"))

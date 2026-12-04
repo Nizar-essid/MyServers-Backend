@@ -194,8 +194,9 @@ public class AdminInventoryService {
     }
 
     /**
-     * Moves every AVAILABLE code of one price point to a new duration, price and cost, in one
-     * transaction. Reserved and sold codes keep the price point their purchase was made at.
+     * Moves every AVAILABLE code of one price point to a new duration, price and cost (a null cost keeps
+     * each code's own cost), in one transaction. Reserved and sold codes keep the price point their
+     * purchase was made at.
      * Prices are matched in Java, because comparing FLOAT columns in SQL misses values such as 12.3.
      */
     @Transactional
@@ -223,7 +224,9 @@ public class AdminInventoryService {
             if (code.getState() == CodeState.AVAILABLE) {
                 code.setSubscriptionDuration(duration);
                 code.setPrice(price);
-                code.setCost(cost);
+                if (cost != null) {
+                    code.setCost(cost);
+                }
                 code.setLastest_Update(now);
                 code.setUpdated_by(admin);
                 updated++;
