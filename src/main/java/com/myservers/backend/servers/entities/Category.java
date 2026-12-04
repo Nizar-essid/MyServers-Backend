@@ -6,6 +6,8 @@ import lombok.*;
 
 import java.util.Date;
 import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Setter
@@ -21,6 +23,7 @@ public class Category {
     private Long id;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "type", nullable = false, length = 20)
     private CategoryType type = CategoryType.SERVER;
 

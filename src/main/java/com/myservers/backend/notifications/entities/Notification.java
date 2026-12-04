@@ -12,6 +12,8 @@ import lombok.*;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.Set;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "notifications")
@@ -33,10 +35,12 @@ public class Notification {
     private String content;
     
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false)
     private NotificationType type;
     
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false)
     private NotificationDisplayType displayType;
     
@@ -55,6 +59,7 @@ public class Notification {
     private Admin createdBy;
     
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false)
     private NotificationTargetType targetType;
     

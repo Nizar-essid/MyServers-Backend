@@ -5,6 +5,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.util.Date;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Getter
 @Setter
@@ -26,6 +28,7 @@ public class Code {
     @Column(name = "purchased_on", nullable = true)
     private Date purchasedOn;
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     private CodeState state;
     @Column(name = "subscription_duration", nullable = false)
     private Integer subscriptionDuration;

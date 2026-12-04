@@ -15,6 +15,8 @@ import com.myservers.backend.users.entities.UserGroup;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Data
 @Builder
@@ -42,6 +44,7 @@ public class User implements UserDetails {
     @JsonIgnore
     private  String verification_code;
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     private Role role;
     private boolean mfaEnabled;
     @JsonIgnore // TOTP secret

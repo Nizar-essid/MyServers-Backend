@@ -3,6 +3,8 @@ package com.myservers.backend.applications.entities;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import com.fasterxml.jackson.annotation.JsonProperty;
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
 
 @Entity
 @Table(name = "applications")
@@ -31,6 +33,7 @@ public class Application {
     private String downloadUrl;
 
     @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false)
     @JsonProperty("category")
     private ApplicationCategory category;

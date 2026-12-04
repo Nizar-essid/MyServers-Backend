@@ -41,6 +41,15 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-data-jpa</artifactId>
 		</dependency>
+		<!-- Versioned schema migrations (src/main/resources/db/migration); Hibernate only validates. -->
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-core</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-mysql</artifactId>
+		</dependency>
 		<!-- spring-boot-starter-data-rest removed: it auto-exported every JPA repository
 		     (users, codes, balances, ...) as CRUD endpoints to any signed-in account. -->
 		<dependency>
