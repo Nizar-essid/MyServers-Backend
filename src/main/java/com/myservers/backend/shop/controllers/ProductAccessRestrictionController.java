@@ -23,11 +23,6 @@ public class ProductAccessRestrictionController {
     @GetMapping("/products")
     public GeneralResponse getAllProducts() {
         try {
-            var auth = org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-            if (auth != null) {
-                System.out.println("[DEBUG] ProductAccessRestrictionController.getAllProducts principal=" + auth.getName());
-                System.out.println("[DEBUG] Authorities: " + auth.getAuthorities());
-            }
             List<Product> products = service.getAllProducts();
             List<com.myservers.backend.shop.responsesDataType.ProductListItem> list = products.stream().map(p -> {
                 var blocked = service.getBlockedGroupsForProduct(p.getId())

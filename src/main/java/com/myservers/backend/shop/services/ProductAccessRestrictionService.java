@@ -7,6 +7,7 @@ import com.myservers.backend.shop.entities.ProductGroupAccessRestriction;
 import com.myservers.backend.shop.repositories.ProductGroupAccessRestrictionRepository;
 import com.myservers.backend.shop.repositories.ProductRepository;
 import com.myservers.backend.users.entities.UserGroup;
+import com.myservers.backend.users.repositories.UserGroupAssignmentRepository;
 import com.myservers.backend.users.repositories.UserGroupRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -23,9 +24,10 @@ public class ProductAccessRestrictionService {
     private final ProductGroupAccessRestrictionRepository repository;
     private final ProductRepository productRepository;
     private final UserGroupRepository userGroupRepository;
+    private final UserGroupAssignmentRepository userGroupAssignmentRepository;
 
     public List<Product> getAllProducts() {
-        return productRepository.findAll();
+        return productRepository.findByIsActiveTrueOrderByDateCreationDesc(); // deleted products are not listed
     }
 
     public boolean isProductBlockedForGroup(Long productId, Long groupId) {
@@ -91,11 +93,12 @@ public class ProductAccessRestrictionService {
         if (user.getRole() == Role.ADMIN) {
             return true;
         }
-        if (user.getUserGroups() == null || user.getUserGroups().isEmpty()) {
-            return false;
-        }
-        return user.getUserGroups().stream()
-                .noneMatch(group -> isProductBlockedForGroup(productId, group.getId()));
+        return notBlocked(userGroupAssignmentRepository.findEffectiveGroupsForUser(user), productId);
+    }
+
+    /** A product is hidden when any of the user's current groups is blocked for it; no group means no products. */
+    private boolean notBlocked(List<UserGroup> groups, Long productId) {
+        return !groups.isEmpty() && groups.stream().noneMatch(group -> isProductBlockedForGroup(productId, group.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -106,11 +109,12 @@ public class ProductAccessRestrictionService {
         if (user.getRole() == Role.ADMIN) {
             return productRepository.findByIsActiveTrueAndIsAvailableTrueOrderByDateCreationDesc();
         }
-        if (user.getUserGroups() == null || user.getUserGroups().isEmpty()) {
+        List<UserGroup> groups = userGroupAssignmentRepository.findEffectiveGroupsForUser(user);
+        if (groups.isEmpty()) {
             return List.of();
         }
         return productRepository.findByIsActiveTrueAndIsAvailableTrueOrderByDateCreationDesc().stream()
-                .filter(product -> hasProductAccessForUser(user, product.getId()))
+                .filter(product -> notBlocked(groups, product.getId()))
                 .collect(Collectors.toList());
     }
 }

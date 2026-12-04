@@ -40,6 +40,25 @@ public interface UserGroupAssignmentRepository extends JpaRepository<UserGroupAs
     @Query("SELECT uga.userGroup FROM UserGroupAssignment uga WHERE uga.user = :user AND uga.isActive = true")
     List<UserGroup> findGroupsForUser(@Param("user") User user);
 
+    /**
+     * Groups that currently apply to a user: an active membership in an active group. Access,
+     * restrictions and discounts read this; removed memberships and deactivated groups have no effect.
+     */
+    @Query("SELECT DISTINCT uga.userGroup FROM UserGroupAssignment uga " +
+           "WHERE uga.user = :user AND uga.isActive = true AND uga.userGroup.isActive = true")
+    List<UserGroup> findEffectiveGroupsForUser(@Param("user") User user);
+
+    /** Active member count per group id. */
+    @Query("SELECT uga.userGroup.id, COUNT(DISTINCT uga.user.id) FROM UserGroupAssignment uga " +
+           "WHERE uga.isActive = true GROUP BY uga.userGroup.id")
+    List<Object[]> countActiveMembersByGroup();
+
+    @Query("SELECT uga FROM UserGroupAssignment uga WHERE uga.userGroup.id = :groupId AND uga.isActive = true")
+    List<UserGroupAssignment> findActiveByGroupId(@Param("groupId") Long groupId);
+
+    @Query("SELECT uga FROM UserGroupAssignment uga WHERE uga.user.id = :userId AND uga.isActive = true")
+    List<UserGroupAssignment> findActiveByUserId(@Param("userId") Integer userId);
+
     // Get users not assigned to any group
     @Query("SELECT u FROM User u WHERE u.state = true AND u NOT IN " +
            "(SELECT DISTINCT uga.user FROM UserGroupAssignment uga WHERE uga.isActive = true)")

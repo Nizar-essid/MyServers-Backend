@@ -191,7 +191,7 @@ public class DiscountsService {
                 .orElse(null);
 
         // Get groups for user
-        var groups = userGroupAssignmentRepository.findGroupsForUser(user);
+        var groups = userGroupAssignmentRepository.findEffectiveGroupsForUser(user);
         List<Double> groupDiscounts = new ArrayList<>();
         if (groups != null) {
             for (UserGroup g : groups) {
@@ -212,7 +212,7 @@ public class DiscountsService {
     public Optional<Double> computeDefaultGroupDiscount(Integer userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
-        var groups = userGroupAssignmentRepository.findGroupsForUser(user);
+        var groups = userGroupAssignmentRepository.findEffectiveGroupsForUser(user);
         if (groups == null || groups.isEmpty()) return Optional.empty();
         List<Double> dps = new ArrayList<>();
         for (UserGroup g : groups) {

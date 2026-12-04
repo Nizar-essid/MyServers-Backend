@@ -6,6 +6,7 @@ import com.myservers.backend.servers.entities.ServerAccess;
 import com.myservers.backend.servers.repositories.ServerAccessRepository;
 import com.myservers.backend.users.dto.UserGroupDto;
 import com.myservers.backend.users.entities.UserGroup;
+import com.myservers.backend.users.repositories.UserGroupAssignmentRepository;
 import com.myservers.backend.users.repositories.UserGroupRepository;
 import com.myservers.backend.users.services.DtoService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,6 +28,9 @@ public class ServerAccessService {
     @Autowired
     private DtoService dtoService;
 
+    @Autowired
+    private UserGroupAssignmentRepository userGroupAssignmentRepository;
+
     public boolean hasServerAccess(User user) {
         if (user == null) {
             return false;
@@ -37,12 +41,8 @@ public class ServerAccessService {
             return true;
         }
 
-        if (user.getUserGroups() == null || user.getUserGroups().isEmpty()) {
-            return false;
-        }
-
-        List<UserGroup> userGroups = user.getUserGroups();
-        for (UserGroup group : userGroups) {
+        // Only active memberships of active groups count (a removed member keeps no access).
+        for (UserGroup group : userGroupAssignmentRepository.findEffectiveGroupsForUser(user)) {
             ServerAccess access = serverAccessRepository.findByUserGroup(group).orElse(null);
             if (access != null && access.getHasAccess()) {
                 return true;
