@@ -198,6 +198,50 @@ class AdminNotificationsTests {
     }
 
     @Test
+    void notificationForEveryoneReachesAccountsCreatedLater() throws Exception {
+        String title = "Everyone " + UUID.randomUUID();
+        long id = create(body(title, "ALL_USERS", "", null, future(2)));
+        User late = user(true);
+        loginNotificationsOf(late).andExpect(jsonPath("$.data[*].title", hasItem(title)));
+        send(get(API), "").andExpect(jsonPath("$[?(@.id == " + id + ")].recipients").value((int) userRepository.countByState(true)));
+    }
+
+    @Test
+    void groupNotificationFollowsMembershipWhileRunning() throws Exception {
+        long group = groupWith(ada);
+        String title = "Members " + UUID.randomUUID();
+        long id = create(body(title, "SPECIFIC_USER_GROUPS", String.valueOf(group), null, future(2)));
+
+        send(put("/api/v1/users/admin/groups/" + group + "/members"), "{\"userIds\":[" + ada.getId() + "," + bob.getId() + "]}").andExpect(status().isOk());
+        send(get(API), "").andExpect(jsonPath("$[?(@.id == " + id + ")].recipients").value(2));
+        loginNotificationsOf(bob).andExpect(jsonPath("$.data[*].title", hasItem(title)));
+        mvc.perform(post("/api/v1/notifications/user/mark-read").header("Authorization", "Bearer " + jwtService.generateToken(bob))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"notificationId\":" + id + "}")).andExpect(status().isOk());
+
+        send(put("/api/v1/users/admin/groups/" + group + "/members"), "{\"userIds\":[" + bob.getId() + "]}").andExpect(status().isOk());
+        loginNotificationsOf(ada).andExpect(jsonPath("$.data[*].title", not(hasItem(title))));
+        send(get(API), "")
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].recipients").value(1))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].read").value(1));
+    }
+
+    @Test
+    void endedNotificationKeepsTheFiguresOfWhoReceivedIt() throws Exception {
+        long id = create(body("Ended " + UUID.randomUUID(), "SPECIFIC_USERS", ada.getId() + "," + bob.getId(), null, future(1)));
+        mvc.perform(post("/api/v1/notifications/user/mark-read").header("Authorization", "Bearer " + jwtService.generateToken(ada))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"notificationId\":" + id + "}")).andExpect(status().isOk());
+        var notification = notificationRepository.findById(id).orElseThrow();
+        notification.setExpiresAt(Date.from(Instant.now().minus(1, ChronoUnit.HOURS)));
+        notificationRepository.save(notification);
+        bob.setState(false);
+        userRepository.save(bob);
+        send(get(API + "?includeExpired=true"), "")
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].expired").value(true))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].recipients").value(2))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].read").value(1));
+    }
+
+    @Test
     void customersAreForbidden() throws Exception {
         mvc.perform(get(API).header("Authorization", "Bearer " + jwtService.generateToken(ada))).andExpect(status().isForbidden());
     }

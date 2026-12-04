@@ -8,7 +8,8 @@ import lombok.*;
 import java.util.Date;
 
 @Entity
-@Table(name = "notification_recipients")
+@Table(name = "notification_recipients",
+       uniqueConstraints = @UniqueConstraint(name = "uk_notification_recipient", columnNames = {"notification_id", "user_id"}))
 @Getter
 @Setter
 @Builder

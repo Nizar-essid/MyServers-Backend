@@ -110,6 +110,7 @@ public class NotificationService {
     }
 
     public GeneralResponse getUserNotifications(Integer userId) {
+        audience.deliverTo(userId);
         try {
             List<NotificationRecipient> recipients = recipientRepository.findByUserId(userId);
 
@@ -134,9 +135,9 @@ public class NotificationService {
     }
 
     public GeneralResponse getUserNotificationsByDisplayType(Integer userId, NotificationDisplayType displayType) {
+        audience.deliverTo(userId);
         try {
             List<NotificationRecipient> recipients = recipientRepository.findByUserIdAndDisplayType(userId, displayType);
-            System.out.println("Found " + recipients.size() + " notifications for user ID: " + userId + " with display type: " + displayType);
 
             List<NotificationResponse> notifications = recipients.stream()
                     .map(this::mapToNotificationResponse)
@@ -150,7 +151,6 @@ public class NotificationService {
                     .build();
 
         } catch (Exception e) {
-            System.err.println("Error retrieving notifications: " + e.getMessage());
             return GeneralResponse.builder()
                     .status(500L)
                     .result("Error retrieving notifications: " + e.getMessage())
@@ -160,6 +160,7 @@ public class NotificationService {
     }
 
     public GeneralResponse getUnreadCount(Integer userId) {
+        audience.deliverTo(userId);
         try {
             long count = recipientRepository.countUnreadByUserId(userId);
 

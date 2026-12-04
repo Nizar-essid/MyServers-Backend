@@ -68,7 +68,7 @@ public class AdminNotificationsService {
     @Transactional(readOnly = true)
     public List<AdminNotification> list(NotificationDisplayType displayType, boolean includeExpired) {
         Date now = new Date();
-        Map<Long, long[]> stats = stats();
+        Map<Long, long[]> stats = stats(now);
         return notificationRepository.findAll().stream()
                 .filter(n -> displayType == null || n.getDisplayType() == displayType)
                 .filter(n -> includeExpired || n.getExpiresAt().after(now))
@@ -184,7 +184,8 @@ public class AdminNotificationsService {
     }
 
     private AdminNotification one(Long id) {
-        return summary(find(id), stats(), new Date());
+        Date now = new Date();
+        return summary(find(id), stats(now), now);
     }
 
     private AdminNotification summary(Notification n, Map<Long, long[]> stats, Date now) {
@@ -195,11 +196,20 @@ public class AdminNotificationsService {
                 n.getCreatedAt(), n.getExpiresAt(), !n.getExpiresAt().after(now), s[0], s[1], s[2]);
     }
 
-    private Map<Long, long[]> stats() {
+    /**
+     * {recipients, read, clicked} per notification. A running notification counts the accounts it
+     * is aimed at now (they receive it when they next open the app); an ended one counts the
+     * accounts that received it.
+     */
+    private Map<Long, long[]> stats(Date now) {
         Map<Long, long[]> stats = new HashMap<>();
         for (Object[] row : recipientRepository.recipientStats()) {
             stats.put(((Number) row[0]).longValue(), new long[]{number(row[1]), number(row[2]), number(row[3])});
         }
+        for (Long id : notificationRepository.findRunningIdsAll(now)) {
+            stats.put(id, new long[3]);
+        }
+        stats.putAll(audience.runningFigures(now));
         return stats;
     }
 

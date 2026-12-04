@@ -26,6 +26,8 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
    List<User> findByState(boolean state);
 
+   long countByState(boolean state);
+
    @Transactional
    @Modifying
    @Query("update User u set u.state = ?1 where u.id = ?2")
