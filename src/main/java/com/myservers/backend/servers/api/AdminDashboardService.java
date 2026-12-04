@@ -129,7 +129,7 @@ public class AdminDashboardService {
         List<User> customers = userRepository.findAll().stream().filter(u -> u.getRole() == Role.USER).toList();
         long active = customers.stream().filter(User::isState).count();
         long recent = customers.stream().filter(u -> u.getDate_creation() != null && !u.getDate_creation().before(from)).count();
-        double balances = customers.stream().mapToDouble(User::getBalance).sum();
+        double balances = customers.stream().map(User::getBalance).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).doubleValue();
         return new Customers(customers.size(), active, recent, round(balances));
     }
 

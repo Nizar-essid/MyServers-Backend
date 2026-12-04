@@ -16,7 +16,7 @@ public class UserDto {
     private String lastname;
     private String email;
     private int telephone;
-    private float balance;
+    private java.math.BigDecimal balance;
     private boolean state;
     private String role;
     private boolean mfaEnabled;

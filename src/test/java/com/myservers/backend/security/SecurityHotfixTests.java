@@ -75,7 +75,7 @@ class SecurityHotfixTests {
                 .password(passwordEncoder.encode(CUSTOMER_PASSWORD))
                 .role(Role.USER)
                 .state(true)
-                .balance(100f)
+                .balance(new java.math.BigDecimal("100"))
                 .build());
 
         Admin newAdmin = new Admin();
@@ -142,7 +142,7 @@ class SecurityHotfixTests {
 
         User reloaded = userRepository.findById(customer.getId()).orElseThrow();
         assertThat(reloaded.getRole()).isEqualTo(Role.USER);
-        assertThat(reloaded.getBalance()).isEqualTo(100f);
+        assertThat(reloaded.getBalance()).isEqualByComparingTo("100");
     }
 
     @Test

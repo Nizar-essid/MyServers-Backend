@@ -41,7 +41,7 @@ public class UserService {
         return userRepository.findByState(true);
     }
 
-    public GeneralResponse addUser(String firstname,String lastname,String mail, String passwd, int phone, float balances, Role roles, boolean mfaEnabled){
+    public GeneralResponse addUser(String firstname,String lastname,String mail, String passwd, int phone, java.math.BigDecimal balances, Role roles, boolean mfaEnabled){
 
         try{
             // Generate random password if not provided
@@ -55,7 +55,6 @@ public class UserService {
                     .email(mail)
                     .password(passwordEncoder.encode(passwd))
                     .telephone(phone)
-                    .balance(balances)
                     .role(roles)
                     .mfaEnabled(mfaEnabled)
                     .state(true)
@@ -66,23 +65,17 @@ public class UserService {
             }
             userRepository.save(user);
 
-            // Create balance history entry if initial balance is positive
-            if (balances > 0) {
-                try {
-                    // Get current admin (you might need to pass this from the controller)
-                    // For now, we'll create a system-generated entry
-                    balanceChangeHistoryService.createBalanceChange(
-                        user,
-                        null, // No specific admin for system-generated entries
-                        (double) balances,
-                        com.myservers.backend.users.entities.BalanceChangeHistory.ChangeType.SET,
-                        com.myservers.backend.users.entities.BalanceChangeHistory.PaymentStatus.PAID,
-                        "Initial balance setup"
-                    );
-                } catch (Exception e) {
-                    // Log the error but don't fail the user creation
-                    System.err.println("Error creating balance history for new user: " + e.getMessage());
-                }
+            // The starting balance is a top-up, recorded in the history and the wallet ledger (the
+            // account itself starts at zero).
+            if (balances != null && balances.signum() > 0) {
+                balanceChangeHistoryService.createBalanceChange(
+                    user,
+                    null, // No specific admin for system-generated entries
+                    balances.doubleValue(),
+                    com.myservers.backend.users.entities.BalanceChangeHistory.ChangeType.ADD,
+                    com.myservers.backend.users.entities.BalanceChangeHistory.PaymentStatus.PAID,
+                    "Initial balance setup"
+                );
             }
 
             // Send HTML email to user with created password
@@ -257,7 +250,7 @@ for( var i=1; i<result.size(); i++){
         Map<YearMonth, Double> balanceSumPerMonth = allUsers.stream()
                 .collect(Collectors.groupingBy(
                         user -> YearMonth.from(user.getDate_creation().toInstant().atZone(ZoneId.systemDefault()).toLocalDate()),
-                        Collectors.summingDouble(user -> user.getBalance())
+                        Collectors.summingDouble(user -> user.getBalance().doubleValue())
                 ));
         // Ensure all months are included (Jan to Dec of the current year)
         Map<YearMonth, Double> completeBalanceSum = ensureMonthsDouble(balanceSumPerMonth);
@@ -279,7 +272,7 @@ for( var i=1; i<result.size(); i++){
         Map<Year, Double> balanceSumPerYear = allUsers.stream()
                 .collect(Collectors.groupingBy(
                         user -> Year.from(user.getDate_creation().toInstant().atZone(ZoneId.systemDefault()).toLocalDate()),
-                        Collectors.summingDouble(User::getBalance)
+                        Collectors.summingDouble(user -> user.getBalance().doubleValue())
                 ));
 
         // Ensure all years are included in the result (from startYear to endYear)

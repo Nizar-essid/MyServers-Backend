@@ -76,7 +76,7 @@ class PurchaseIntegrityTests {
                 .password("not-used")
                 .role(Role.USER)
                 .state(true)
-                .balance(50f)
+                .balance(new java.math.BigDecimal("50"))
                 .build());
     }
 
@@ -168,7 +168,7 @@ class PurchaseIntegrityTests {
     @Test
     void anAdminTopUpStartsFromTheSpendableBalance() {
         // The customer spent 30 of an earlier 50 top-up: the legacy mirror still says 50.
-        buyer.setBalance(20f);
+        buyer.setBalance(new java.math.BigDecimal("20"));
         userRepository.save(buyer);
         userBalanceRepository.save(UserBalance.builder()
                 .user(buyer).balance(50.0).totalDeposited(50.0).totalSpent(0.0)
@@ -245,7 +245,7 @@ class PurchaseIntegrityTests {
     }
 
     private float balanceOf(User user) {
-        return userRepository.findById(user.getId()).orElseThrow().getBalance();
+        return userRepository.findById(user.getId()).orElseThrow().getBalance().floatValue();
     }
 
     private static Date minutesAgo(long minutes) {

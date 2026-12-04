@@ -241,7 +241,7 @@ public class CheckoutService {
     }
 
     private double currentBalance(User user) {
-        return userRepository.findById(user.getId()).map(User::getBalance).orElse(0f);
+        return userRepository.findById(user.getId()).map(u -> u.getBalance().doubleValue()).orElse(0.0);
     }
 
     private CustomerDtos.Purchase toPurchase(Subscription s) {

@@ -86,7 +86,7 @@ public class UserController {
             } else if (RequestBodey.get("telephone") instanceof String) {
                 telephone = Integer.parseInt((String) RequestBodey.get("telephone"));
             }
-            Float balance = ((Number) RequestBodey.get("balance")).floatValue();
+            java.math.BigDecimal balance = com.myservers.backend.users.services.Money.of((Number) RequestBodey.get("balance"));
 
             Role role = null;
             if (RequestBodey.get("role") instanceof String) {

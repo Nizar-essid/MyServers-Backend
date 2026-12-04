@@ -15,7 +15,7 @@ public class UserResponse {
     private String email;
     private int telephone;
     private boolean state;
-    private float balance;
+    private java.math.BigDecimal balance;
     private Role role;
 
     @Override

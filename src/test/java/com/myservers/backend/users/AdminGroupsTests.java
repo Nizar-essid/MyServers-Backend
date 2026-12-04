@@ -77,7 +77,7 @@ class AdminGroupsTests {
         admin = adminRepository.save(admin);
         adminToken = "Bearer " + jwtService.generateToken(admin);
         customer = userRepository.save(User.builder().email("c-" + UUID.randomUUID() + "@example.com").firstname("Ada").lastname("Member")
-                .password("x").role(Role.USER).state(true).balance(0f).date_creation(new Date()).build());
+                .password("x").role(Role.USER).state(true).balance(java.math.BigDecimal.ZERO).date_creation(new Date()).build());
         customerToken = "Bearer " + jwtService.generateToken(customer);
     }
 

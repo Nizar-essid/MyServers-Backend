@@ -104,7 +104,7 @@ class CustomerApiTests {
         mvc.perform(get("/api/v1/servers/basic/purchases/" + purchaseId + "/code").header(AUTH, otherToken))
                 .andExpect(status().isNotFound());
 
-        assertThat(userRepository.findById(buyer.getId()).orElseThrow().getBalance()).isEqualTo(70f);
+        assertThat(userRepository.findById(buyer.getId()).orElseThrow().getBalance()).isEqualByComparingTo("70");
     }
 
     @Test
@@ -138,7 +138,7 @@ class CustomerApiTests {
         admin.setLastname("Buyer");
         admin.setPassword("not-used");
         admin.setState(true);
-        admin.setBalance(balance);
+        admin.setBalance(new java.math.BigDecimal(Float.toString(balance)));
         return adminRepository.save(admin);
     }
 }

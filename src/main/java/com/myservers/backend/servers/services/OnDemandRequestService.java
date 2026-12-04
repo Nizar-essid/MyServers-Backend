@@ -16,7 +16,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.interceptor.TransactionAspectSupport;
+import com.myservers.backend.users.services.Money;
 import com.myservers.backend.users.services.WalletService;
+import java.math.BigDecimal;
 import java.util.Map;
 import java.util.HashMap;
 
@@ -94,14 +96,15 @@ public class OnDemandRequestService {
             // The discounted price used to be taken from the request body, so a customer could choose
             // their own price. It is now computed server-side, like code purchases; the client value is ignored.
             priceAfterDiscount = computeDiscountedPrice(user.getId(), server.getId(), basePrice);
-            Float finalPrice = priceAfterDiscount != null ? priceAfterDiscount : basePrice;
+            BigDecimal finalPrice = Money.of(priceAfterDiscount != null ? priceAfterDiscount : basePrice);
             User lockedUser = walletService.lock(user.getId());
 
             // Vérifier le solde de l'utilisateur
-            if (walletService.balanceOf(lockedUser) + 1e-6 < finalPrice) {
+            if (walletService.balanceOf(lockedUser).compareTo(finalPrice) < 0) {
                 return GeneralResponse.builder()
                         .status(400L)
-                        .result("Insufficient balance. Required: " + finalPrice + " DT, Available: " + lockedUser.getBalance() + " DT")
+                        .result("Insufficient balance. Required: " + finalPrice.toPlainString() + " DT, Available: "
+                                + walletService.balanceOf(lockedUser).toPlainString() + " DT")
                         .trueFalse(false)
                         .build();
             }
@@ -111,7 +114,9 @@ public class OnDemandRequestService {
             onDemandRequestRepository.save(request);
 
             // Déduire le montant du solde de l'utilisateur
-            walletService.debit(lockedUser, finalPrice);
+            if (finalPrice.signum() > 0) {
+                walletService.debit(lockedUser, finalPrice, WalletService.Movement.onDemand(request.getId()));
+            }
 
             return GeneralResponse.builder()
                     .status(200L)
@@ -155,6 +160,16 @@ public class OnDemandRequestService {
                         .build();
             }
 
+            // Only approve or reject: any other status (CANCELLED, PENDING) used to be stored as is,
+            // which closed the request without refunding the customer.
+            if (request.getStatus() != RequestStatus.APPROVED && request.getStatus() != RequestStatus.REJECTED) {
+                return GeneralResponse.builder()
+                        .status(400L)
+                        .result("Status must be APPROVED or REJECTED")
+                        .trueFalse(false)
+                        .build();
+            }
+
             // Mettre à jour le statut
             onDemandRequest.setStatus(request.getStatus());
             onDemandRequest.setProcessedDate(new Date());
@@ -164,9 +179,12 @@ public class OnDemandRequestService {
             // Si rejetée, rembourser l'utilisateur
             if (request.getStatus() == RequestStatus.REJECTED) {
                 User user = walletService.lock(onDemandRequest.getUser().getId());
-                Float refundAmount = onDemandRequest.getPriceAfterDiscount() != null ?
-                    onDemandRequest.getPriceAfterDiscount() : onDemandRequest.getPrice();
-                walletService.refund(user, refundAmount);
+                BigDecimal refundAmount = Money.of(onDemandRequest.getPriceAfterDiscount() != null ?
+                    onDemandRequest.getPriceAfterDiscount() : onDemandRequest.getPrice());
+                if (refundAmount.signum() > 0) {
+                    walletService.credit(user, refundAmount, WalletService.Movement.onDemandRefund(
+                            onDemandRequest.getId(), "Demande refusée", admin));
+                }
 
                 return GeneralResponse.builder()
                         .status(200L)
@@ -238,9 +256,12 @@ public class OnDemandRequestService {
             }
 
             // Rembourser l'utilisateur
-            Float refundAmount = request.getPriceAfterDiscount() != null ?
-                request.getPriceAfterDiscount() : request.getPrice();
-            walletService.refund(walletService.lock(user.getId()), refundAmount);
+            BigDecimal refundAmount = Money.of(request.getPriceAfterDiscount() != null ?
+                request.getPriceAfterDiscount() : request.getPrice());
+            if (refundAmount.signum() > 0) {
+                walletService.credit(walletService.lock(user.getId()), refundAmount, WalletService.Movement.onDemandRefund(
+                        request.getId(), "Annulée par le client : " + cancellationReason.trim(), null));
+            }
 
             // Mettre à jour la demande
             request.setStatus(RequestStatus.CANCELLED);

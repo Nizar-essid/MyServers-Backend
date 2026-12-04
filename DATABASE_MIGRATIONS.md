@@ -26,6 +26,11 @@ site back, then send the error message to a developer so a migration can align t
 |---|---|
 | V1 | Baseline: the schema of the deployed version, generated from its entities. Only run on an empty database. |
 | V2 | Enum columns become `VARCHAR` (MySQL `ENUM` columns had to be altered for every new value, which never happened, so new values failed with "Data truncated"); duplicate notification deliveries removed and a unique constraint added. |
+| V3 | Wallet ledger: table `wallet_entries`; `users.balance` becomes `DECIMAL(14,3)` (exact millimes, FLOAT values rounded); one `OPENING` entry per customer with their balance at that moment; the legacy `user_balances` mirror is set to the real balance. |
+
+After V3, `GET /api/v1/users/admin/wallet/check` lists the accounts whose balance is not the sum of
+their entries. It must stay empty; anything listed means a balance was changed outside
+`WalletService` (for example by hand in SQL).
 
 The hand-written scripts that existed before Flyway are kept in `db/legacy` for reference. They are
 not migrations and never run.

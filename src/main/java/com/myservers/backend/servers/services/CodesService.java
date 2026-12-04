@@ -17,11 +17,13 @@ import com.myservers.backend.servers.repositories.ServerRepository;
 import com.myservers.backend.servers.repositories.SubscriptionRepository;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.data.domain.PageRequest;
+import com.myservers.backend.users.services.Money;
 import com.myservers.backend.users.services.WalletService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 
+import java.math.BigDecimal;
 import java.time.*;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -178,8 +180,7 @@ public class CodesService {
         }
 
         Code code = subscription.getRelatedCode();
-        double codePrice = code.getPrice() != null ? code.getPrice().doubleValue() : 0.0;
-        double payable = subscription.getPriceAfterDiscount() != null ? subscription.getPriceAfterDiscount() : codePrice;
+        BigDecimal payable = Money.of(subscription.getPriceAfterDiscount() != null ? subscription.getPriceAfterDiscount() : code.getPrice());
 
         Date now = new Date();
         // Claim the reserved code atomically: fails when it was released, sold or deleted meanwhile,
@@ -190,13 +191,15 @@ public class CodesService {
         codeRepository.markPurchasedOn(code.getId(), now);
 
         // Throws InsufficientBalanceException, which rolls the whole purchase back.
-        walletService.debit(buyer, payable);
+        if (payable.signum() > 0) {
+            walletService.debit(buyer, payable, WalletService.Movement.purchase(subscription.getIdSubscription()));
+        }
 
         if (subscriptionRepository.compareAndSetState(subscription.getIdSubscription(),
                 SubscrptionState.INPROCESS, SubscrptionState.COMPLETED, now) != 1) {
             throw new PurchaseAlreadyCompletedException();
         }
-        return payable;
+        return payable.doubleValue();
     }
 
     public static class PurchaseAlreadyCompletedException extends RuntimeException {

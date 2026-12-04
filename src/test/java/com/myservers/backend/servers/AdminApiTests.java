@@ -60,7 +60,7 @@ class AdminApiTests {
         adminToken = "Bearer " + jwtService.generateToken(adminRepository.save(admin));
 
         customer = userRepository.save(User.builder().email("c-" + UUID.randomUUID() + "@example.com").firstname("Sam").lastname("Buyer")
-                .password("x").role(Role.USER).state(true).balance(0f).date_creation(new Date()).build());
+                .password("x").role(Role.USER).state(true).balance(java.math.BigDecimal.ZERO).date_creation(new Date()).build());
         customerToken = "Bearer " + jwtService.generateToken(customer);
 
         Server server = serverRepository.save(Server.builder().name_serv("Dash " + UUID.randomUUID()).state(true).active(true)

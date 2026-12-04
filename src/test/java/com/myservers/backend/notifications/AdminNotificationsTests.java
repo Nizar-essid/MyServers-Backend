@@ -70,7 +70,7 @@ class AdminNotificationsTests {
 
     private User user(boolean enabled) {
         return userRepository.save(User.builder().email("u-" + UUID.randomUUID() + "@example.com").firstname("F").lastname("L")
-                .password("x").role(Role.USER).state(enabled).balance(0f).date_creation(new Date()).build());
+                .password("x").role(Role.USER).state(enabled).balance(java.math.BigDecimal.ZERO).date_creation(new Date()).build());
     }
 
     private ResultActions send(MockHttpServletRequestBuilder request, String body) throws Exception {

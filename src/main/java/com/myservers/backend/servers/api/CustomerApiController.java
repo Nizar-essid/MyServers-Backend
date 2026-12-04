@@ -28,6 +28,15 @@ public class CustomerApiController {
 
     private final CheckoutService checkoutService;
     private final JwtService jwtService;
+    private final com.myservers.backend.users.api.WalletStatements walletStatements;
+
+    /** The customer's balance and its movements, newest first. */
+    @GetMapping("/wallet")
+    public com.myservers.backend.users.api.WalletStatements.Statement wallet(
+            @org.springframework.web.bind.annotation.RequestParam(name = "page", defaultValue = "0") int page,
+            @org.springframework.web.bind.annotation.RequestParam(name = "size", defaultValue = "20") int size) {
+        return walletStatements.forCustomer(jwtService.getUser(), page, size);
+    }
 
     @GetMapping("/catalog")
     public CustomerDtos.Catalog catalog() {

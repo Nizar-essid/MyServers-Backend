@@ -12,6 +12,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import com.myservers.backend.users.entities.UserGroup;
 
+import java.math.BigDecimal;
 import java.util.Collection;
 import java.util.Date;
 import java.util.List;
@@ -40,7 +41,10 @@ public class User implements UserDetails {
     private boolean state;
     private Date date_creation;
     private Date date_latest_update;
-    private float balance;
+    /** Sum of the account's wallet entries, in dinars with millimes; changed only by WalletService. */
+    @Column(nullable = false, precision = 14, scale = 3)
+    @Builder.Default
+    private BigDecimal balance = BigDecimal.ZERO;
     @JsonIgnore
     private  String verification_code;
     @Enumerated(EnumType.STRING)

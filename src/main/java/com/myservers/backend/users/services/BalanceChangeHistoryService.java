@@ -12,6 +12,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneId;
@@ -92,29 +93,28 @@ public class BalanceChangeHistoryService {
         if (amount == null || amount.isNaN() || amount.isInfinite()) {
             throw new IllegalArgumentException("Invalid amount");
         }
+        BigDecimal value = Money.of(amount);
         User lockedUser = walletService.lock(user.getId());
-        double previousBalance = walletService.balanceOf(lockedUser);
-        double newBalance = changeType == BalanceChangeHistory.ChangeType.SET ? amount : previousBalance + amount;
-        if (newBalance < 0) {
+        BigDecimal previousBalance = walletService.balanceOf(lockedUser);
+        BigDecimal newBalance = changeType == BalanceChangeHistory.ChangeType.SET ? value : previousBalance.add(value);
+        if (newBalance.signum() < 0) {
             throw new IllegalArgumentException("The resulting balance cannot be negative");
         }
-        double deposited = changeType == BalanceChangeHistory.ChangeType.ADD ? amount : 0.0;
-        walletService.setBalance(lockedUser, newBalance, deposited, 0.0);
 
-        BalanceChangeHistory history = BalanceChangeHistory.builder()
+        BalanceChangeHistory history = balanceChangeHistoryRepository.save(BalanceChangeHistory.builder()
                 .user(lockedUser)
                 .admin(admin) // null for system-generated entries
-                .amount(amount)
-                .previousBalance(previousBalance)
-                .newBalance(newBalance)
+                .amount(value.doubleValue())
+                .previousBalance(previousBalance.doubleValue())
+                .newBalance(newBalance.doubleValue())
                 .changeType(changeType)
                 .paymentStatus(paymentStatus)
                 .description(description)
                 .changeDate(new Date())
                 .isActive(true)
-                .build();
-
-        return balanceChangeHistoryRepository.save(history);
+                .build());
+        walletService.setBalance(lockedUser, newBalance, WalletService.Movement.balanceChange(history));
+        return history;
     }
 
     public BalanceChangeHistory updatePaymentStatus(Long historyId, BalanceChangeHistory.PaymentStatus newStatus) {
@@ -150,14 +150,11 @@ public class BalanceChangeHistoryService {
 
             // Revert the balance change on the authoritative balance, under a row lock
             User user = walletService.lock(history.getUser().getId());
-            double currentBalance = walletService.balanceOf(user);
-            double amountToRevert = history.getAmount();
-            double revertedBalance = history.getChangeType() == BalanceChangeHistory.ChangeType.SET
-                    ? history.getPreviousBalance()
-                    : currentBalance - amountToRevert;
+            BigDecimal revertedBalance = history.getChangeType() == BalanceChangeHistory.ChangeType.SET
+                    ? Money.of(history.getPreviousBalance())
+                    : walletService.balanceOf(user).subtract(Money.of(history.getAmount()));
             // A negative result is allowed: it records a debt when an unpaid top-up was already spent.
-            double depositedDelta = history.getChangeType() == BalanceChangeHistory.ChangeType.ADD ? -amountToRevert : 0.0;
-            walletService.setBalance(user, revertedBalance, depositedDelta, 0.0);
+            walletService.setBalance(user, revertedBalance, WalletService.Movement.balanceChangeCancelled(history, cancellationReason));
 
             // Update history with cancellation
             history.setPaymentStatus(BalanceChangeHistory.PaymentStatus.CANCELLED);

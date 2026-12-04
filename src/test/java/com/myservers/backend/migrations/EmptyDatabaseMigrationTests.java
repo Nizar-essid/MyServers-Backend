@@ -50,7 +50,7 @@ class EmptyDatabaseMigrationTests {
     @Test
     void entitiesCanBeWrittenAndRead() {
         User user = userRepository.save(User.builder().email("new@example.com").firstname("N").lastname("U").password("x")
-                .role(Role.USER).state(true).balance(0f).date_creation(new Date()).build());
+                .role(Role.USER).state(true).balance(java.math.BigDecimal.ZERO).date_creation(new Date()).build());
         Notification notification = new Notification();
         notification.setTitle("T");
         notification.setContent("C");
