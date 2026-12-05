@@ -22,7 +22,7 @@ import dev.samstevens.totp.secret.DefaultSecretGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -296,7 +296,7 @@ class SecurityHotfixTests {
         customer.setSecret("TOTPSECRET");
         customer.setPasswordResetToken("reset-token");
         userRepository.save(customer);
-        String json = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(userRepository.findById(customer.getId()).orElseThrow());
+        String json = new tools.jackson.databind.ObjectMapper().writeValueAsString(userRepository.findById(customer.getId()).orElseThrow());
         assertThat(json).doesNotContain("password").doesNotContain("TOTPSECRET").doesNotContain("reset-token");
     }
 

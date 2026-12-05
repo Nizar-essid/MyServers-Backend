@@ -1,7 +1,7 @@
 package com.myservers.backend.catalog;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.security.auth.entities.Role;
 import com.myservers.backend.security.auth.entities.User;
@@ -23,7 +23,7 @@ import com.myservers.backend.users.repositories.UserGroupRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
@@ -369,7 +369,7 @@ class AdminCatalogApiTests {
                         .file(new MockMultipartFile("file", "icon.jpg", "image/jpeg", PNG)).header(AUTH, adminToken))
                 .andExpect(status().isCreated())
                 .andReturn().getResponse().getContentAsString();
-        String name = json.readTree(body).get("name").asText();
+        String name = json.readTree(body).get("name").asString();
         assertThat(name).endsWith(".png");
         mvc.perform(get("/api/v1/applications/icons/" + name))
                 .andExpect(status().isOk())

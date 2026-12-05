@@ -119,7 +119,7 @@ public class AdminCatalogController {
             throw ApiErrorException.badRequest("EMPTY_FILE", "Choose an image");
         }
         if (file.getSize() > FilesService.MAX_UPLOAD_BYTES) {
-            throw new ApiErrorException(HttpStatus.PAYLOAD_TOO_LARGE, "TOO_LARGE", "The image is larger than 5 MB");
+            throw new ApiErrorException(HttpStatus.CONTENT_TOO_LARGE, "TOO_LARGE", "The image is larger than 5 MB");
         }
         try {
             return new StoredImage(files.uploadDocument(file, folder));

@@ -17,7 +17,7 @@ public class ApiErrorAdvice {
     /** A request above spring.servlet.multipart limits never reaches the controller. */
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     public ResponseEntity<CustomerDtos.ApiError> tooLarge(org.springframework.web.multipart.MaxUploadSizeExceededException e) {
-        return ResponseEntity.status(org.springframework.http.HttpStatus.PAYLOAD_TOO_LARGE)
+        return ResponseEntity.status(org.springframework.http.HttpStatus.CONTENT_TOO_LARGE)
                 .body(new CustomerDtos.ApiError("TOO_LARGE", "The file is larger than 5 MB"));
     }
 }

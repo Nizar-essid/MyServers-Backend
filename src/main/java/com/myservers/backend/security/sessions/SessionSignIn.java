@@ -46,12 +46,15 @@ public class SessionSignIn {
         if (!attemptLimiter.tryAcquire("login:" + email, MAX_ATTEMPTS, WINDOW)) {
             throw new ApiErrorException(HttpStatus.TOO_MANY_REQUESTS, "TOO_MANY_ATTEMPTS", "Try again in 15 minutes");
         }
-        User user = account(audience, email).orElseThrow(SessionSignIn::badCredentials);
+        // The password is checked even when the account is missing or belongs to the other area: the answer
+        // then takes the same time, and the timing does not tell which e-mails have an (admin) account.
+        Optional<User> account = account(audience, email);
         try {
             authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(email, password));
         } catch (AuthenticationException e) {
             throw badCredentials();
         }
+        User user = account.orElseThrow(SessionSignIn::badCredentials);
         requireUsable(user, audience);
         attemptLimiter.reset("login:" + email);
         if (user.isMfaEnabled()) {

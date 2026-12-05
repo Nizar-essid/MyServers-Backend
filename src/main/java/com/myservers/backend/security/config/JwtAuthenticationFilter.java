@@ -1,6 +1,6 @@
 package com.myservers.backend.security.config;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.json.JsonMapper;
 import com.myservers.backend.exceptions.ErrorResponse;
 import com.myservers.backend.security.auth.entities.Role;
 import com.myservers.backend.security.auth.entities.User;
@@ -56,7 +56,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
     private final SignInSessionService sessions;
-    private final ObjectMapper objectMapper = new ObjectMapper();
+    private final JsonMapper objectMapper = JsonMapper.builder().build();
 
     @Override
     protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {

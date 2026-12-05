@@ -1,7 +1,7 @@
 package com.myservers.backend.security;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.security.auth.entities.Role;
 import com.myservers.backend.security.auth.entities.User;
@@ -17,12 +17,15 @@ import jakarta.servlet.http.Cookie;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
+import org.springframework.security.authentication.event.AbstractAuthenticationEvent;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.event.ApplicationEvents;
+import org.springframework.test.context.event.RecordApplicationEvents;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
@@ -42,6 +45,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@RecordApplicationEvents
 class SessionApiTests {
 
     private static final String PASSWORD = "Correct-Horse-9";
@@ -54,6 +58,7 @@ class SessionApiTests {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private JwtService jwtService;
     @Autowired private SignInSessionRepository sessionRepository;
+    @Autowired private ApplicationEvents events;
 
     private User customer;
 
@@ -92,7 +97,7 @@ class SessionApiTests {
 
     private String token(MockHttpServletResponse response) throws Exception {
         JsonNode body = json.readTree(response.getContentAsString());
-        return "Bearer " + body.get("accessToken").asText();
+        return "Bearer " + body.get("accessToken").asString();
     }
 
     @Test
@@ -258,5 +263,20 @@ class SessionApiTests {
                 .andExpect(header().string("Access-Control-Allow-Credentials", "true"));
         mvc.perform(post(BASE + "/login").contentType(MediaType.TEXT_PLAIN).content("audience=client"))
                 .andExpect(status().isUnsupportedMediaType());
+    }
+
+    @Test
+    void unknownEmailsAndOtherAreaAccountsStillGoThroughThePasswordCheck() throws Exception {
+        String unknown = "nobody-" + UUID.randomUUID() + "@example.com";
+        call("/login", "{\"audience\":\"client\",\"email\":\"" + unknown + "\",\"password\":\"Wrong-pass-1\"}")
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("BAD_CREDENTIALS"));
+        // A customer e-mail on the admin sign-in is refused like an unknown e-mail, after the same password check.
+        login("admin", customer.getEmail(), false)
+                .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("BAD_CREDENTIALS"));
+
+        // Spring Security reports every password check it makes: both went through it (for the unknown e-mail,
+        // against a dummy hash), so neither answer is quicker than a wrong password for a real account.
+        assertThat(events.stream(AbstractAuthenticationEvent.class).map(event -> event.getAuthentication().getName()))
+                .contains(unknown, customer.getEmail());
     }
 }

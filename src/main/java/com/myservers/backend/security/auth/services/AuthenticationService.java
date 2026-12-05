@@ -85,12 +85,13 @@ public class AuthenticationService {
             throw new ApiRequestException(TOO_MANY_ATTEMPTS, HttpStatus.TOO_MANY_REQUESTS);
         }
 
-        User user = account.orElseThrow(() -> new ApiRequestException(INVALID_CREDENTIALS, HttpStatus.FORBIDDEN));
+        // Password checked first, even for a missing account: same answer time whether the e-mail exists or not.
         try {
             authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(email, password));
         } catch (AuthenticationException e) {
             throw new ApiRequestException(INVALID_CREDENTIALS, HttpStatus.FORBIDDEN);
         }
+        User user = account.orElseThrow(() -> new ApiRequestException(INVALID_CREDENTIALS, HttpStatus.FORBIDDEN));
         if (user.getDeletedAt() != null || (user.getRole() == Role.USER && !user.isState())) {
             throw new ApiRequestException("Account disabled. Please contact support.", HttpStatus.FORBIDDEN);
         }

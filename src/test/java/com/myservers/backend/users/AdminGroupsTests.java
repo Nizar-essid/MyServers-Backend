@@ -1,7 +1,7 @@
 package com.myservers.backend.users;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 import com.myservers.backend.notifications.entities.Notification;
 import com.myservers.backend.notifications.enums.NotificationDisplayType;
 import com.myservers.backend.notifications.enums.NotificationTargetType;
@@ -24,7 +24,7 @@ import com.myservers.backend.users.repositories.UserGroupRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
