@@ -25,7 +25,7 @@ public class Category {
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "type", nullable = false, length = 20)
-    private CategoryType type = CategoryType.SERVER;
+    @Builder.Default private CategoryType type = CategoryType.SERVER;
 
     @Column(name = "name", nullable = false)
     private String name;
@@ -55,9 +55,9 @@ public class Category {
     private Admin updatedBy;
 
     @Column(name = "is_active", nullable = false)
-    private Boolean isActive = true;
+    @Builder.Default private Boolean isActive = true;
 
     @Column(name = "sort_order")
-    private Integer sortOrder = 0;
+    @Builder.Default private Integer sortOrder = 0;
 }
 

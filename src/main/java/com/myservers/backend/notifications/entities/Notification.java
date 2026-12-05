@@ -71,18 +71,18 @@ public class Notification {
         inverseJoinColumns = @JoinColumn(name = "user_id")
     )
     @JsonIgnore
-    private Set<User> targetUsers = new HashSet<>();
+    @Builder.Default private Set<User> targetUsers = new HashSet<>();
     
     // For specific user groups
     @ElementCollection
     @CollectionTable(name = "notification_user_groups", joinColumns = @JoinColumn(name = "notification_id"))
     @Column(name = "user_group_id")
-    private Set<Long> targetUserGroups = new HashSet<>();
+    @Builder.Default private Set<Long> targetUserGroups = new HashSet<>();
     
     // Notification recipients (for tracking who received the notification)
     @OneToMany(mappedBy = "notification", cascade = CascadeType.ALL, fetch = FetchType.LAZY)
     @JsonIgnore
-    private Set<NotificationRecipient> recipients = new HashSet<>();
+    @Builder.Default private Set<NotificationRecipient> recipients = new HashSet<>();
     
     @PrePersist
     protected void onCreate() {

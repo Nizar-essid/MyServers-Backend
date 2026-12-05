@@ -48,7 +48,7 @@ public class OnDemandRequest {
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "status")
-    private RequestStatus status = RequestStatus.PENDING;
+    @Builder.Default private RequestStatus status = RequestStatus.PENDING;
 
     @Column(name = "request_date")
     private Date requestDate;
@@ -73,5 +73,6 @@ public class OnDemandRequest {
         this.priceAfterDiscount = priceAfterDiscount;
         this.durationMonths = durationMonths;
         this.requestDate = new Date();
+        this.status = RequestStatus.PENDING;
     }
 }

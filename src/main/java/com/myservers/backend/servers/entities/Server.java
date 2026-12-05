@@ -35,7 +35,7 @@ public class Server {
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(name = "server_type")
-    private ServerType serverType = ServerType.CODE_BASED; // Default to code-based
+    @Builder.Default private ServerType serverType = ServerType.CODE_BASED; // Default to code-based
 
     private String description;
     @Column(precision = 14, scale = 3)
@@ -54,6 +54,7 @@ public class Server {
         this.state = state;
         this.logo = logo;
         this.updated_by = updated_by;
+        this.serverType = ServerType.CODE_BASED;
     }
 
     public Server(Admin added_by, String name_serv, Date date_creation, boolean state, String logo, Admin updated_by,

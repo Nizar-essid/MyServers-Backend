@@ -23,7 +23,7 @@ public class ShopAccess {
     private UserGroup userGroup;
 
     @Column(nullable = false)
-    private Boolean hasAccess = true;
+    @Builder.Default private Boolean hasAccess = true;
 
     @Column(nullable = false)
     private Date dateCreation;

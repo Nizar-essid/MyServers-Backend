@@ -29,7 +29,7 @@ public class ProductGroupAccessRestriction {
     private UserGroup userGroup;
 
     @Column(name = "is_blocked", nullable = false)
-    private Boolean blocked = true;
+    @Builder.Default private Boolean blocked = true;
 
     @Column(name = "date_creation")
     private Date dateCreation;

@@ -33,7 +33,7 @@ public class UserGroup {
     private BigDecimal discountPercentage;
 
     @Column(name = "is_active", nullable = false)
-    private Boolean isActive = true;
+    @Builder.Default private Boolean isActive = true;
 
     @Column(name = "date_creation", nullable = false)
     private Date dateCreation;

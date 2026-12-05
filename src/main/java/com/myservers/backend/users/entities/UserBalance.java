@@ -25,17 +25,17 @@ public class UserBalance {
     private User user;
 
     @Column(name = "balance", nullable = false, precision = 14, scale = 3)
-    private BigDecimal balance = BigDecimal.ZERO;
+    @Builder.Default private BigDecimal balance = BigDecimal.ZERO;
 
     @Column(name = "total_deposited", nullable = false, precision = 14, scale = 3)
-    private BigDecimal totalDeposited = BigDecimal.ZERO;
+    @Builder.Default private BigDecimal totalDeposited = BigDecimal.ZERO;
 
     @Column(name = "total_spent", nullable = false, precision = 14, scale = 3)
-    private BigDecimal totalSpent = BigDecimal.ZERO;
+    @Builder.Default private BigDecimal totalSpent = BigDecimal.ZERO;
 
     @Column(name = "last_updated", nullable = false)
     private Date lastUpdated;
 
     @Column(name = "is_active", nullable = false)
-    private Boolean isActive = true;
+    @Builder.Default private Boolean isActive = true;
 }

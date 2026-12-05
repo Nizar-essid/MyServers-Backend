@@ -43,7 +43,7 @@ public class QuoteRequest {
     @Column(nullable = false)
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
-    private QuoteRequestStatus status = QuoteRequestStatus.PENDING;
+    @Builder.Default private QuoteRequestStatus status = QuoteRequestStatus.PENDING;
 
     @Column(nullable = false)
     private Date dateCreation;

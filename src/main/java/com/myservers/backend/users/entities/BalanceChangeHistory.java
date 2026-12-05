@@ -60,7 +60,7 @@ public class BalanceChangeHistory {
     private Date changeDate;
 
     @Column(name = "is_active", nullable = false)
-    private Boolean isActive = true;
+    @Builder.Default private Boolean isActive = true;
 
     public enum ChangeType {
         ADD("Ajout"),

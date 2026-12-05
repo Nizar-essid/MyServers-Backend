@@ -37,7 +37,7 @@ public class Product {
     private String image;
 
     @Column(nullable = false)
-    private Boolean isAvailable = true;
+    @Builder.Default private Boolean isAvailable = true;
 
     @Column(nullable = false)
     private Date dateCreation;
@@ -53,6 +53,6 @@ public class Product {
     private Admin updatedBy;
 
     @Column(nullable = false)
-    private Boolean isActive = true;
+    @Builder.Default private Boolean isActive = true;
 }
 

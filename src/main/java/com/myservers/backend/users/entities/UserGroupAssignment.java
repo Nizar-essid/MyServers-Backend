@@ -36,5 +36,5 @@ public class UserGroupAssignment {
     private Admin assignedBy;
 
     @Column(name = "is_active", nullable = false)
-    private Boolean isActive = true;
+    @Builder.Default private Boolean isActive = true;
 }

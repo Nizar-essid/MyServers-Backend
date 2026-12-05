@@ -32,7 +32,7 @@ public class NotificationRecipient {
     private User user;
     
     @Column(nullable = false)
-    private boolean isRead = false;
+    @Builder.Default private boolean isRead = false;
     
     @Column
     private Date readAt;
