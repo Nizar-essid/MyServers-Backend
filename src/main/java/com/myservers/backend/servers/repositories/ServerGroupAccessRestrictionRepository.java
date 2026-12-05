@@ -16,4 +16,8 @@ public interface ServerGroupAccessRestrictionRepository extends JpaRepository<Se
     List<ServerGroupAccessRestriction> findByUserGroupId(Long userGroupId);
     boolean existsByServerIdAndUserGroupIdAndBlockedTrue(Long serverId, Long userGroupId);
     List<ServerGroupAccessRestriction> findByServerIdAndBlockedTrue(Long serverId);
+
+    /** Every block at once: [serverId, groupId]. */
+    @org.springframework.data.jpa.repository.Query("select r.server.id, r.userGroup.id from ServerGroupAccessRestriction r where r.blocked = true")
+    List<Object[]> findAllBlockedPairs();
 }

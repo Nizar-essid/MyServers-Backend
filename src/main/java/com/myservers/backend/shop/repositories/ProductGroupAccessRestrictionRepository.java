@@ -17,6 +17,10 @@ public interface ProductGroupAccessRestrictionRepository extends JpaRepository<P
     boolean existsByProductIdAndUserGroupIdAndBlockedTrue(Long productId, Long userGroupId);
     List<ProductGroupAccessRestriction> findByProductIdAndBlockedTrue(Long productId);
 
+    /** Every block at once: [productId, groupId]. */
+    @org.springframework.data.jpa.repository.Query("select r.product.id, r.userGroup.id from ProductGroupAccessRestriction r where r.blocked = true")
+    List<Object[]> findAllBlockedPairs();
+
     @org.springframework.data.jpa.repository.Query("select r from ProductGroupAccessRestriction r join fetch r.userGroup g where r.product.id = :productId and r.blocked = true")
     List<ProductGroupAccessRestriction> findByProductIdAndBlockedTrueFetchUserGroup(@org.springframework.data.repository.query.Param("productId") Long productId);
 }

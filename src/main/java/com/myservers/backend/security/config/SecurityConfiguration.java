@@ -84,6 +84,7 @@ public class SecurityConfiguration {
         .requestMatchers(
           "/api/v1/servers/admin/**",
           "/api/v1/shop/admin/**",
+          "/api/v1/catalog/admin/**",
           "/api/v1/statistics/**",
           "/api/v1/notifications/admin/**",
           "/api/v1/applications/**",

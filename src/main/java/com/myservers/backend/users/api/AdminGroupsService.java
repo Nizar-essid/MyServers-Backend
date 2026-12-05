@@ -38,6 +38,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import com.myservers.backend.users.services.Money;
+import com.myservers.backend.users.api.GroupDtos.MemberIds;
 
 /**
  * Group administration: one listing with member counts and area access, validated create and
@@ -139,6 +140,18 @@ public class AdminGroupsService {
                 .executeUpdate();
         entityManager.createQuery("delete from UserGroup g where g.id = :id").setParameter("id", id).executeUpdate();
         log.info("Group {} deleted", id);
+    }
+
+    @Transactional(readOnly = true)
+    public MemberIds memberIds(Long groupId) {
+        find(groupId);
+        return new MemberIds(groupId, assignmentRepository.findActiveByGroupId(groupId).stream()
+                .map(UserGroupAssignment::getUser)
+                .filter(u -> u.getDeletedAt() == null)
+                .map(User::getId)
+                .distinct()
+                .sorted()
+                .toList());
     }
 
     /** Makes {@code userIds} the complete member list of the group. */

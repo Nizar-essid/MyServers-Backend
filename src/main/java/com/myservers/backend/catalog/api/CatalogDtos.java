@@ -1,0 +1,41 @@
+package com.myservers.backend.catalog.api;
+
+import java.math.BigDecimal;
+import java.util.Date;
+import java.util.List;
+
+/** Catalog administration (API v2): categories, products, images and per-group restrictions. */
+public final class CatalogDtos {
+
+    private CatalogDtos() {
+    }
+
+    /** A category with its sub-categories and the live servers or products it holds directly. */
+    public record CategoryNode(Long id, String type, String name, String description, Long parentId, boolean active,
+                               int sortOrder, long itemCount, List<CategoryNode> children) {
+    }
+
+    /** {@code parentId} null puts the category at the root. {@code type} is only read on creation. */
+    public record CategoryInput(String type, String name, String description, Long parentId, Boolean active,
+                                Integer sortOrder) {
+    }
+
+    public record ProductRow(Long id, Long categoryId, String categoryName, String name, String description,
+                             BigDecimal price, String image, boolean available, Date createdAt, Date updatedAt) {
+    }
+
+    public record ProductInput(Long categoryId, String name, String description, BigDecimal price, String image,
+                               Boolean available) {
+    }
+
+    /** Name of an uploaded image, to store as a logo or product image. */
+    public record StoredImage(String name) {
+    }
+
+    /** A server or product and the groups that may not see it. */
+    public record RestrictedItem(Long id, String name, String image, boolean active, List<Long> blockedGroupIds) {
+    }
+
+    public record BlockChange(Boolean blocked) {
+    }
+}

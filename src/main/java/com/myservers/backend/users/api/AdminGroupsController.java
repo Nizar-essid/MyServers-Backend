@@ -24,6 +24,7 @@ import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
+import com.myservers.backend.users.api.GroupDtos.MemberIds;
 
 /** Group administration (API v2: real HTTP statuses, {@code {code, message}} errors). */
 @RestController
@@ -59,6 +60,11 @@ public class AdminGroupsController {
     @PutMapping("/groups/{id}/access")
     public GroupSummary access(@PathVariable Long id, @RequestBody AccessRequest request) {
         return service.setAccess(id, request);
+    }
+
+    @GetMapping("/groups/{id}/members")
+    public MemberIds memberIds(@PathVariable Long id) {
+        return service.memberIds(id);
     }
 
     @PutMapping("/groups/{id}/members")

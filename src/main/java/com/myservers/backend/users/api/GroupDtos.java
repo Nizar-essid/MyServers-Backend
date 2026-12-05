@@ -33,6 +33,10 @@ public final class GroupDtos {
     public record MembersRequest(List<Integer> userIds) {
     }
 
+    /** Current members of a group (deleted accounts left out). */
+    public record MemberIds(Long groupId, List<Integer> userIds) {
+    }
+
     public record MembersResult(int added, int removed, long members) {
     }
 
