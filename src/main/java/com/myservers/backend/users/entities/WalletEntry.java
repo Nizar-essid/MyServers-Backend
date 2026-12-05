@@ -29,6 +29,7 @@ import java.util.Date;
  * the sum of its entries, and {@code users.balance} keeps that sum for fast reads.
  */
 @Entity
+@jakarta.persistence.EntityListeners(com.myservers.backend.notifications.live.LiveUpdateListener.class)
 @Table(name = "wallet_entries", indexes = @Index(name = "idx_wallet_entries_user", columnList = "user_id, created_at"))
 @Getter
 @Builder

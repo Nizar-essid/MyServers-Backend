@@ -8,6 +8,7 @@ import lombok.*;
 import java.util.Date;
 
 @Entity
+@EntityListeners(com.myservers.backend.notifications.live.LiveUpdateListener.class)
 @Table(name = "notification_recipients",
        uniqueConstraints = @UniqueConstraint(name = "uk_notification_recipient", columnNames = {"notification_id", "user_id"}))
 @Getter

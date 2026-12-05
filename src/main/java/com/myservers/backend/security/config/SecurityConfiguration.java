@@ -51,6 +51,9 @@ public class SecurityConfiguration {
       .csrf(AbstractHttpConfigurer::disable)
       .cors(cors -> cors.configurationSource(corsConfigurationSource()))
       .authorizeHttpRequests(auth -> auth
+        // A long response (the live updates stream) finishes on an async dispatch of a request that was
+        // authorized when it started; the bearer token is not read again there.
+        .dispatcherTypeMatchers(jakarta.servlet.DispatcherType.ASYNC).permitAll()
         // ---- Public -------------------------------------------------------------------------
         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
         .requestMatchers(HttpMethod.POST,

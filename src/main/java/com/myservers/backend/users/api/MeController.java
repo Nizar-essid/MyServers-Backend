@@ -1,6 +1,7 @@
 package com.myservers.backend.users.api;
 
 import com.myservers.backend.exceptions.ApiErrorException;
+import com.myservers.backend.notifications.live.LiveUpdates;
 import com.myservers.backend.notifications.entities.Notification;
 import com.myservers.backend.notifications.entities.NotificationRecipient;
 import com.myservers.backend.notifications.enums.NotificationDisplayType;
@@ -13,6 +14,8 @@ import com.myservers.backend.servers.services.ServerAccessService;
 import com.myservers.backend.shop.services.ShopAccessService;
 import com.myservers.backend.users.services.Money;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +25,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.math.BigDecimal;
 import java.util.Date;
@@ -60,6 +64,7 @@ public class MeController {
     private final DiscountsService discounts;
     private final NotificationAudience audience;
     private final NotificationRecipientRepository recipients;
+    private final LiveUpdates live;
 
     @GetMapping
     public Profile profile() {
@@ -88,6 +93,21 @@ public class MeController {
                 .map(MeController::notificationRow)
                 .toList();
         return new Notifications(items, login ? items.size() : recipients.countUnreadShown(user.getId(), type));
+    }
+
+    /**
+     * Live updates for this account (server-sent events): {@code notifications} when the bell changed,
+     * {@code balance} when the balance moved. No data travels on the stream; it closes after 15 minutes
+     * and the app reconnects with a fresh token. Read with fetch (an EventSource cannot send the token).
+     */
+    @GetMapping(path = "/notifications/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public ResponseEntity<SseEmitter> stream() {
+        SseEmitter emitter = live.open(jwtService.getUser().getId());
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CACHE_CONTROL, "no-cache, no-transform")
+                // nginx: pass each event through at once instead of buffering the response.
+                .header("X-Accel-Buffering", "no")
+                .body(emitter);
     }
 
     @PostMapping("/notifications/{id}/read")
