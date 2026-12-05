@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.myservers.backend.exceptions.ErrorResponse;
 import com.myservers.backend.security.auth.entities.Role;
 import com.myservers.backend.security.auth.entities.User;
+import com.myservers.backend.security.sessions.SignInSessionService;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
@@ -46,12 +47,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             "/api/v1/auth/verify_mfa",
             "/api/v1/auth/reset_password",
             "/api/v1/auth/changePassword",
+            // Cookie sessions: sign-in, refresh and sign-out never look at a bearer header.
+            "/api/v1/auth/session/",
             "/api/v1/files/basic/open/",
             "/api/v1/files/basic/applications/icons/",
             "/api/v1/applications/icons/");
 
     private final JwtService jwtService;
     private final UserDetailsService userDetailsService;
+    private final SignInSessionService sessions;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -76,6 +80,15 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (!jwtService.isAccessToken(claims) || claims.getSubject() == null) {
                 reject(response, HttpStatus.UNAUTHORIZED, "Invalid token");
                 return;
+            }
+            // Tokens of a cookie session die with it (sign-out, password change, account disabled...).
+            Number sessionId = claims.get(JwtService.SESSION_CLAIM, Number.class);
+            if (sessionId != null) {
+                if (!sessions.isLive(sessionId.longValue())) {
+                    reject(response, HttpStatus.UNAUTHORIZED, "Session ended");
+                    return;
+                }
+                request.setAttribute(JwtService.SESSION_CLAIM, sessionId.longValue());
             }
 
             if (SecurityContextHolder.getContext().getAuthentication() == null) {

@@ -36,6 +36,8 @@ public class JwtService {
     public static final String TYPE_CLAIM = "typ";
     public static final String TYPE_ACCESS = "access";
     public static final String TYPE_PASSWORD_RESET = "pwd_reset";
+    /** Id of the sign-in (sign_in_sessions) of a token issued by the session endpoints. */
+    public static final String SESSION_CLAIM = "sid";
 
     private final UserRepository userRepository;
     private final SecretKey signingKey;
@@ -77,6 +79,18 @@ public class JwtService {
                 .subject(userDetails.getUsername())
                 .issuedAt(new Date(now))
                 .expiration(new Date(now + accessTokenTtl.toMillis()))
+                .signWith(signingKey, Jwts.SIG.HS256)
+                .compact();
+    }
+
+    /** Short-lived access token of a sign-in of the v2 app; refused once the sign-in is revoked. */
+    public String generateSessionToken(UserDetails userDetails, long sessionId, Date expiresAt) {
+        return Jwts.builder()
+                .claim(TYPE_CLAIM, TYPE_ACCESS)
+                .claim(SESSION_CLAIM, sessionId)
+                .subject(userDetails.getUsername())
+                .issuedAt(new Date())
+                .expiration(expiresAt)
                 .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
     }

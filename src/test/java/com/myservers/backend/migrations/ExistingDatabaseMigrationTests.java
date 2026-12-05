@@ -69,7 +69,7 @@ class ExistingDatabaseMigrationTests {
     void existingDatabaseIsBaselinedThenMigrated() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class);
-        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6");
+        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6", "7");
         assertThat(jdbc.queryForObject("SELECT type FROM flyway_schema_history WHERE version = '1'", String.class))
                 .isEqualTo("BASELINE");
     }

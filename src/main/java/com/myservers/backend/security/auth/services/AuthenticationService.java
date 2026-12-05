@@ -59,6 +59,7 @@ public class AuthenticationService {
     private final AttemptLimiter attemptLimiter;
     private final MfaChallengeStore mfaChallenges;
     private final RecaptchaVerifier recaptchaVerifier;
+    private final com.myservers.backend.security.sessions.SignInSessionService sessions;
 
     // ------------------------------------------------------------------------------------------
     // Sign-in
@@ -295,6 +296,8 @@ public class AuthenticationService {
         user.setPassword(passwordEncoder.encode(request.getPassword()));
         user.setPasswordResetToken(null);
         repository.save(user);
+        // Whoever knew the old password is signed out everywhere.
+        sessions.revokeAll(user.getId(), null, com.myservers.backend.security.sessions.SignInSessionService.REASON_PASSWORD);
         return ResetPasswordResponse.builder()
                 .status(200)
                 .message("Password changed successfully")

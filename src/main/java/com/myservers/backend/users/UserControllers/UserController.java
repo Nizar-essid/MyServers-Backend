@@ -30,6 +30,8 @@ public class UserController {
 
     @Autowired
     UserService userService;
+    @Autowired
+    private com.myservers.backend.security.sessions.SignInSessionService signInSessions;
   @Autowired
   private DtoService dtoService;
     @Autowired
@@ -429,7 +431,8 @@ public class UserController {
 
   @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
   @PostMapping("/changeUserPassword")
-  public GeneralResponse changeUserPassword(@RequestBody Map<String, Object> requestBody) {
+  public GeneralResponse changeUserPassword(@RequestBody Map<String, Object> requestBody,
+                                            jakarta.servlet.http.HttpServletRequest request) {
     try {
       String currentPassword = (String) requestBody.get("currentPassword");
       String newPassword = (String) requestBody.get("newPassword");
@@ -463,6 +466,10 @@ public class UserController {
       // Update password
       int updated = userService.updatePasswd(newPassword, user.getId());
       if (updated > 0) {
+        // Other devices are signed out; the sign-in making the change stays.
+        Object current = request.getAttribute(JwtService.SESSION_CLAIM);
+        signInSessions.revokeAll(user.getId(), current instanceof Number n ? n.longValue() : null,
+                com.myservers.backend.security.sessions.SignInSessionService.REASON_PASSWORD);
         return GeneralResponse.builder()
                 .status(200L)
                 .result("Password changed successfully")

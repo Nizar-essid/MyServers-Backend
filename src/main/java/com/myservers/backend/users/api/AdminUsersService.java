@@ -53,6 +53,7 @@ public class AdminUsersService {
     private final UserService userService;
     private final BalanceChangeHistoryService balanceChanges;
     private final PasswordEncoder passwordEncoder;
+    private final com.myservers.backend.security.sessions.SignInSessionService sessions;
 
     @Transactional(readOnly = true)
     public PageOf<UserRow> list(String query, String status, String role, int page, int size) {
@@ -140,6 +141,9 @@ public class AdminUsersService {
                 }
             }
             user.setState(change.active());
+            if (!change.active()) {
+                sessions.revokeAll(user.getId(), null, com.myservers.backend.security.sessions.SignInSessionService.REASON_ACCOUNT);
+            }
         }
         user.setDate_latest_update(new Date());
         userRepository.saveAndFlush(user);
@@ -154,6 +158,10 @@ public class AdminUsersService {
                     throw ApiErrorException.conflict("LAST_ADMIN", "The last administrator cannot be demoted");
                 }
                 userRepository.setRoleAndType(user.getId(), role.name(), role == Role.ADMIN ? "ADMIN" : "");
+                if (role != Role.ADMIN) {
+                    sessions.revokeAudience(user.getId(), com.myservers.backend.security.sessions.SessionAudience.ADMIN,
+                            com.myservers.backend.security.sessions.SignInSessionService.REASON_ACCOUNT);
+                }
                 log.info("Role of account {} set to {}", user.getId(), role);
             }
         }
@@ -166,6 +174,7 @@ public class AdminUsersService {
         user.setPassword(passwordEncoder.encode(requirePassword(password)));
         user.setDate_latest_update(new Date());
         userRepository.save(user);
+        sessions.revokeAll(user.getId(), null, com.myservers.backend.security.sessions.SignInSessionService.REASON_PASSWORD);
     }
 
     @Transactional
@@ -178,6 +187,7 @@ public class AdminUsersService {
             throw ApiErrorException.conflict("LAST_ADMIN", "The last administrator cannot be deleted");
         }
         userRepository.markDeleted(user.getId(), new Date());
+        sessions.revokeAll(user.getId(), null, com.myservers.backend.security.sessions.SignInSessionService.REASON_ACCOUNT);
         log.info("Account {} deleted", user.getId());
     }
 

@@ -46,7 +46,8 @@ public class SecurityConfiguration {
   @Bean
   public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
     http
-      // Stateless API authenticated with a bearer header (no cookies), so CSRF does not apply.
+      // Requests are authenticated with a bearer header. The only cookies are those of /api/v1/auth/session/**,
+      // which are SameSite, take JSON only and check the Origin (SessionController): no CSRF token needed.
       .csrf(AbstractHttpConfigurer::disable)
       .cors(cors -> cors.configurationSource(corsConfigurationSource()))
       .authorizeHttpRequests(auth -> auth
@@ -58,7 +59,8 @@ public class SecurityConfiguration {
           "/api/v1/auth/verify_mfa",
           "/api/v1/auth/reset_password",
           "/api/v1/auth/changePassword",
-          "/api/v1/auth/verify_mfa_password_change").permitAll()
+          "/api/v1/auth/verify_mfa_password_change",
+          "/api/v1/auth/session/**").permitAll()
         // Images are rendered through <img src>, which cannot send an Authorization header.
         .requestMatchers(HttpMethod.GET,
           "/api/v1/files/basic/open/**",
@@ -127,7 +129,11 @@ public class SecurityConfiguration {
     configuration.setExposedHeaders(List.of("content-disposition"));
     configuration.setAllowCredentials(false);
     configuration.setMaxAge(3600L);
+    // The session endpoints are the only ones that use cookies: only they accept credentials.
+    CorsConfiguration sessions = new CorsConfiguration(configuration);
+    sessions.setAllowCredentials(true);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+    source.registerCorsConfiguration("/api/v1/auth/session/**", sessions);
     source.registerCorsConfiguration("/**", configuration);
     return source;
   }
