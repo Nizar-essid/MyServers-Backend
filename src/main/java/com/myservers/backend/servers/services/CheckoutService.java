@@ -193,6 +193,36 @@ public class CheckoutService {
         }
     }
 
+    /**
+     * The purchase of a confirmation link (legacy e-mail flow), if it belongs to the customer. A paid
+     * purchase is still shown as paid after the link expired; an unpaid one is not.
+     */
+    @Transactional(readOnly = true)
+    public CustomerDtos.PurchaseLink resolveLink(User user, String code) {
+        String token = code == null ? "" : code.trim();
+        if (token.isEmpty() || token.length() > 2048) {
+            throw new com.myservers.backend.exceptions.ApiErrorException(HttpStatus.GONE, "LINK_EXPIRED", "This link has expired");
+        }
+        Subscription subscription = subscriptionRepository
+                .findByVerificationCodeAndPurchaser_IdAndState(token, user.getId(), SubscrptionState.COMPLETED)
+                .or(() -> subscriptionRepository.findByVerificationCodeAndPurchaser_IdAndState(token, user.getId(), SubscrptionState.INPROCESS))
+                .orElseThrow(() -> com.myservers.backend.exceptions.ApiErrorException.notFound("PURCHASE_NOT_FOUND", "Purchase not found"));
+        if (subscription.getState() == SubscrptionState.INPROCESS && linkExpired(token)) {
+            throw new com.myservers.backend.exceptions.ApiErrorException(HttpStatus.GONE, "LINK_EXPIRED", "This link has expired");
+        }
+        CustomerDtos.Purchase purchase = toPurchase(subscription);
+        return new CustomerDtos.PurchaseLink(purchase.id(), purchase.state(), purchase.serverName(), purchase.serverLogo(),
+                purchase.durationMonths(), purchase.price());
+    }
+
+    private boolean linkExpired(String token) {
+        try {
+            return verificationCodeService.isTokenExpired(token);
+        } catch (RuntimeException e) {
+            return true;
+        }
+    }
+
     // ------------------------------------------------------------------------------------------
 
     private BigDecimal pay(User user, Long purchaseId) {

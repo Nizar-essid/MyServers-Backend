@@ -67,4 +67,10 @@ public final class CustomerDtos {
     public record ApiError(String code, String message) {
     }
 
+    /** The purchase a confirmation e-mail points to; state INPROCESS (to pay) or COMPLETED. */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PurchaseLink(Long purchaseId, String state, String serverName, String serverLogo, Integer durationMonths,
+                               BigDecimal price) {
+    }
+
 }

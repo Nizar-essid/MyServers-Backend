@@ -46,6 +46,12 @@ public interface NotificationRecipientRepository extends JpaRepository<Notificat
     @Query("SELECT nr FROM NotificationRecipient nr WHERE nr.user.id = :userId AND nr.isRead = false ORDER BY nr.receivedAt DESC")
     List<NotificationRecipient> findUnreadByUserId(@Param("userId") Integer userId);
 
+    /** Unread notifications the bell can still show (the legacy count also included expired ones). */
+    @Query("SELECT COUNT(nr) FROM NotificationRecipient nr WHERE nr.user.id = :userId AND nr.isRead = false"
+            + " AND nr.notification.displayType = :displayType AND nr.notification.expiresAt > CURRENT_TIMESTAMP")
+    long countUnreadShown(@Param("userId") Integer userId,
+                          @Param("displayType") com.myservers.backend.notifications.enums.NotificationDisplayType displayType);
+
     @Query("SELECT COUNT(nr) FROM NotificationRecipient nr WHERE nr.user.id = :userId AND nr.isRead = false")
     long countUnreadByUserId(@Param("userId") Integer userId);
 

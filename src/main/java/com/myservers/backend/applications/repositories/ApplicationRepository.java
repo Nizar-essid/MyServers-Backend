@@ -13,6 +13,11 @@ public interface ApplicationRepository extends JpaRepository<Application, Long> 
 
     List<Application> findByIsActiveTrue();
 
+    /** Atomic (the previous read-then-save lost counts under concurrency); active applications only. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("UPDATE Application a SET a.downloadCount = a.downloadCount + 1 WHERE a.id = :id AND a.isActive = true")
+    int countDownload(@org.springframework.data.repository.query.Param("id") Long id);
+
     List<Application> findByCategoryAndIsActiveTrue(Application.ApplicationCategory category);
 
     List<Application> findByIsPopularTrueAndIsActiveTrue();

@@ -76,11 +76,15 @@ public class SecurityConfiguration {
           "/api/v1/users/basic/get_user_details",
           "/api/v1/users/basic/get_user_server_discounts",
           "/api/v1/users/balances/my-balance",
-          "/api/v1/applications/active").hasAnyAuthority(USER, ADMIN)
+          "/api/v1/applications/active",
+          "/api/v1/applications/available").hasAnyAuthority(USER, ADMIN)
         .requestMatchers(HttpMethod.POST,
           "/api/v1/users/basic/changeUserPassword",
-          "/api/v1/applications/*/download").hasAnyAuthority(USER, ADMIN)
+          "/api/v1/applications/*/download",
+          "/api/v1/applications/*/downloads").hasAnyAuthority(USER, ADMIN)
         .requestMatchers("/api/v1/notifications/user/**").hasAnyAuthority(USER, ADMIN)
+        // API v2: the signed-in account (profile, access, notifications).
+        .requestMatchers("/api/v1/me", "/api/v1/me/**").hasAnyAuthority(USER, ADMIN)
 
         // ---- Administration -------------------------------------------------------------------
         .requestMatchers(
