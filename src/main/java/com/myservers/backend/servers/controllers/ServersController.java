@@ -4,7 +4,7 @@ import com.myservers.backend.email.EmailService;
 import com.myservers.backend.exceptions.ApiRequestException;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.config.JwtService;
-import com.myservers.backend.security.encryption_decryption.EncryptionUtil;
+import com.myservers.backend.security.encryption_decryption.CodeCipher;
 import com.myservers.backend.servers.classes.AllServersResponse;
 import com.myservers.backend.servers.classes.CodeType;
 import com.myservers.backend.servers.classes.GeneralResponse;
@@ -44,6 +44,8 @@ import java.math.BigDecimal;
 @RestController
 @RequestMapping("/api/v1/servers/basic")
 public class ServersController {
+    @Autowired
+    private CodeCipher codeCipher;
     @Autowired
     private ServersService serversService;
     @Autowired
@@ -474,7 +476,7 @@ return GeneralResponse.builder()
                     codetype = CodeType.builder()
                             // Only a paid purchase reveals its code (pending and cancelled ones used to leak it).
                             .code_value(s.getState() == SubscrptionState.COMPLETED
-                                    ? verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + s.getRelatedCode().getCode_value() + generateTwoDigitNumber())
+                                    ? verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + codeCipher.toLegacy(s.getRelatedCode().getCode_value()) + generateTwoDigitNumber())
                                     : null)
                             .price(finalPrice)
                             .originalPrice(originalPrice)

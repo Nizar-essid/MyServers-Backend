@@ -3,6 +3,7 @@ package com.myservers.backend.servers.services;
 
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.repositories.UserRepository;
+import com.myservers.backend.security.encryption_decryption.CodeCipher;
 import com.myservers.backend.security.encryption_decryption.EncryptionUtil;
 import com.myservers.backend.servers.classes.CodeBasicResponse;
 import com.myservers.backend.servers.classes.CodeDetails;
@@ -30,6 +31,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class CodesService {
+    @Autowired
+    private CodeCipher codeCipher;
     @Autowired
     private CodeRepository codeRepository;
     @Autowired
@@ -69,7 +72,7 @@ public class CodesService {
            try {
                codesList.add(CodeResponse.builder()
                                .id(Math.toIntExact(code.getId()))
-                               .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + EncryptionUtil.encrypt1(code.getCode_value(), Objects.requireNonNull(env.getProperty("security.AESKEY")))+ generateTwoDigitNumber()))
+                               .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + EncryptionUtil.encrypt1(codeCipher.toLegacy(code.getCode_value()), Objects.requireNonNull(env.getProperty("security.AESKEY")))+ generateTwoDigitNumber()))
                                .date_creation(code.getDateCreation())
                                .latest_update(code.getLastest_Update())
                                .state(code.getState())
@@ -113,7 +116,7 @@ public class CodesService {
             try {
                 return CodeResponse.builder()
                         .id(Math.toIntExact(code.get().getId()))
-                        .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + code.get().getCode_value()+ generateTwoDigitNumber()))
+                        .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + codeCipher.toLegacy(code.get().getCode_value()) + generateTwoDigitNumber()))
                         .date_creation(code.get().getDateCreation())
                         .latest_update(code.get().getLastest_Update())
                         .state(code.get().getState())
@@ -238,7 +241,7 @@ public class CodesService {
             String newValue = codeDetails.getValue();
             boolean hasNewValue = newValue != null && !newValue.isBlank() && newValue.length() > 4;
             if (hasNewValue) {
-                code.setCode_value(EncryptionUtil.encrypt1(newValue, Objects.requireNonNull(env.getProperty("security.AESKEY"))));
+                code.setCode_value(codeCipher.encrypt(newValue));
             }
 
             if (code.getState() == CodeState.PURCHASED) {

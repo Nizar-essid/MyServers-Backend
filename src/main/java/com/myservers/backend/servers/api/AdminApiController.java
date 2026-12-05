@@ -2,13 +2,12 @@ package com.myservers.backend.servers.api;
 
 import java.math.BigDecimal;
 import com.fasterxml.jackson.annotation.JsonInclude;
-import com.myservers.backend.security.encryption_decryption.EncryptionUtil;
+import com.myservers.backend.security.encryption_decryption.CodeCipher;
 import com.myservers.backend.servers.entities.Code;
 import com.myservers.backend.servers.entities.Server;
 import com.myservers.backend.servers.entities.Subscription;
 import com.myservers.backend.servers.repositories.SubscriptionRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -35,9 +34,7 @@ public class AdminApiController {
 
     private final AdminDashboardService dashboardService;
     private final SubscriptionRepository subscriptionRepository;
-
-    @Value("${security.AESKEY}")
-    private String aesKey;
+    private final CodeCipher codeCipher;
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AdminPurchase(Long id, String state, Integer customerId, String customerEmail, String customerName,
@@ -70,13 +67,9 @@ public class AdminApiController {
         String stored = subscription.getRelatedCode().getCode_value();
         String plain;
         try {
-            plain = EncryptionUtil.decrypt1(stored, aesKey);
-        } catch (Exception cbc) {
-            try {
-                plain = EncryptionUtil.decrypt(stored, aesKey);
-            } catch (Exception ecb) {
-                return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
-            }
+            plain = codeCipher.decrypt(stored);
+        } catch (CodeCipher.CodeDecryptionException e) {
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).build();
         }
         return ResponseEntity.ok().header(HttpHeaders.CACHE_CONTROL, "no-store").body(new CustomerDtos.RevealedCode(id, plain));
     }

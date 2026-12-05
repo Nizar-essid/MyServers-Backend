@@ -2,7 +2,7 @@ package com.myservers.backend.servers.api;
 
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.security.config.JwtService;
-import com.myservers.backend.security.encryption_decryption.EncryptionUtil;
+import com.myservers.backend.security.encryption_decryption.CodeCipher;
 import com.myservers.backend.servers.entities.Code;
 import com.myservers.backend.servers.entities.CodeState;
 import com.myservers.backend.servers.entities.Server;
@@ -15,7 +15,6 @@ import com.myservers.backend.servers.repositories.SubscriptionRepository;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -51,15 +50,15 @@ public class AdminInventoryService {
     /** Same rule as the legacy admin forms: shorter values are typing mistakes, not codes. */
     static final int MIN_CODE_LENGTH = 5;
     static final int MAX_CODE_LENGTH = 2000;
+    /** Keeps the encrypted value within the code_value column (8192) whatever the characters used. */
+    static final int MAX_CODE_BYTES = 6000;
     static final int MAX_IMPORT = 5000;
 
     private final ServerRepository serverRepository;
     private final CodeRepository codeRepository;
     private final SubscriptionRepository subscriptionRepository;
     private final JwtService jwtService;
-
-    @Value("${security.AESKEY}")
-    private String aesKey;
+    private final CodeCipher codeCipher;
 
     // ------------------------------------------------------------------------------------------
     // Reading
@@ -161,7 +160,8 @@ public class AdminInventoryService {
                 continue;
             }
             received++;
-            if (value.length() < MIN_CODE_LENGTH || value.length() > MAX_CODE_LENGTH) {
+            if (value.length() < MIN_CODE_LENGTH || value.length() > MAX_CODE_LENGTH
+                    || value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_CODE_BYTES) {
                 invalid.add(value);
             } else if (!seen.add(value)) {
                 duplicatesInBatch.add(value);
@@ -376,22 +376,14 @@ public class AdminInventoryService {
             return null;
         }
         try {
-            return EncryptionUtil.decrypt1(stored, aesKey);
-        } catch (Exception cbc) {
-            try {
-                return EncryptionUtil.decrypt(stored, aesKey);
-            } catch (Exception ecb) {
-                return null;
-            }
+            return codeCipher.decrypt(stored);
+        } catch (CodeCipher.CodeDecryptionException e) {
+            return null;
         }
     }
 
     private String encrypt(String value) {
-        try {
-            return EncryptionUtil.encrypt1(value, aesKey);
-        } catch (Exception e) {
-            throw new IllegalStateException("Code encryption failed", e);
-        }
+        return codeCipher.encrypt(value);
     }
 
     private String currentAdminEmail() {

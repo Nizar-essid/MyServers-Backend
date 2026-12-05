@@ -7,7 +7,7 @@ import com.myservers.backend.notifications.services.NotificationService;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.config.JwtService;
-import com.myservers.backend.security.encryption_decryption.EncryptionUtil;
+import com.myservers.backend.security.encryption_decryption.CodeCipher;
 import com.myservers.backend.servers.classes.*;
 import com.myservers.backend.servers.entities.Code;
 import com.myservers.backend.servers.classes.UpdateOnDemandServerRequest;
@@ -45,6 +45,8 @@ import com.myservers.backend.users.services.Money;
 @RequestMapping("/api/v1/servers/admin")
 @org.springframework.security.access.prepost.PreAuthorize("hasAuthority('ADMIN')")
 public class Servers_AdministrationController {
+    @Autowired
+    private CodeCipher codeCipher;
     @Autowired
     private ServersService serversService;
     @Autowired
@@ -91,7 +93,7 @@ private VerificationCodeService verificationCodeService;
                             .price(Money.of(code.getPrice()))
                             .cost(Money.ofNullable(code.getCost()))
                             .subscriptionDuration((int) code.getSubscription_duration())
-                            .code_value(EncryptionUtil.encrypt1(code.getValue(), Objects.requireNonNull(env.getProperty("security.AESKEY"))))
+                            .code_value(codeCipher.encrypt(code.getValue()))
                             .state(CodeState.AVAILABLE)
                             .dateCreation(new Date())
                             .build());
@@ -162,7 +164,7 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
         User user = authService.getUser();
         var server = serversService.getServer(bodyRequest.getId_server()).orElseThrow(()-> new ApiRequestException("invalid Subscription", HttpStatus.NOT_ACCEPTABLE));
   var  code=Code.builder()
-          .code_value(EncryptionUtil.encrypt1(bodyRequest.getCode_details().getValue(), Objects.requireNonNull(env.getProperty("security.AESKEY"))))
+          .code_value(codeCipher.encrypt(bodyRequest.getCode_details().getValue()))
           .state(CodeState.AVAILABLE)
                     .added_by((Admin) user)
                     .originServer(server)
@@ -198,7 +200,7 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
 
             for (CodeDetails codeDetails : bodyRequest.getCodes()) {
                 var code = Code.builder()
-                        .code_value(EncryptionUtil.encrypt1(codeDetails.getValue(), Objects.requireNonNull(env.getProperty("security.AESKEY"))))
+                        .code_value(codeCipher.encrypt(codeDetails.getValue()))
                         .state(CodeState.AVAILABLE)
                         .added_by((Admin) user)
                         .originServer(server)
@@ -438,7 +440,7 @@ var id_server=(Integer)requestBody.get("id");
 
                 codes.add(CodeType.builder()
                                 .id(Math.toIntExact(code.getId()))
-                                .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() +code.getCode_value()+ generateTwoDigitNumber()))
+                                .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + codeCipher.toLegacy(code.getCode_value()) + generateTwoDigitNumber()))
                         .price(code.getPrice())
                         .duration(code.getSubscriptionDuration())
                         .build());
@@ -472,9 +474,8 @@ var id_server=(Integer)requestBody.get("id");
                 CodeType codetype = null;
                 try {
                     codetype = CodeType.builder()
-                            .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + s.getRelatedCode().getCode_value()+ generateTwoDigitNumber()))
+                            .code_value(verificationCodeService.generateTokenForCodeValue(generateTwoDigitNumber() + codeCipher.toLegacy(s.getRelatedCode().getCode_value()) + generateTwoDigitNumber()))
                             .price(s.getRelatedCode().getPrice())
-                            .checksum(s.getRelatedCode().getCode_value())
                             .duration(s.getRelatedCode().getSubscriptionDuration())
                             .dateOfPurchase(s.getDateLatestUpdate())
                             .build();

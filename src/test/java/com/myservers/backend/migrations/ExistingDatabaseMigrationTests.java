@@ -69,7 +69,7 @@ class ExistingDatabaseMigrationTests {
     void existingDatabaseIsBaselinedThenMigrated() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class);
-        assertThat(versions).startsWith("1", "2", "3", "4", "5");
+        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6");
         assertThat(jdbc.queryForObject("SELECT type FROM flyway_schema_history WHERE version = '1'", String.class))
                 .isEqualTo("BASELINE");
     }
@@ -110,6 +110,13 @@ class ExistingDatabaseMigrationTests {
         assertThat(codeRepository.findByOriginServer_IdAndSubscriptionDurationAndPriceAndStateOrderByDateCreationAsc(
                 1L, 12, new java.math.BigDecimal("12.3"), com.myservers.backend.servers.entities.CodeState.AVAILABLE, org.springframework.data.domain.PageRequest.of(0, 5)))
                 .hasSize(2);
+    }
+
+    @Test
+    void codeValuesHoldLongEncryptedCodes() {
+        assertThat(jdbc.queryForObject("SELECT CHARACTER_MAXIMUM_LENGTH FROM information_schema.COLUMNS " +
+                "WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'code' AND COLUMN_NAME = 'code_value'", Long.class)).isEqualTo(8192L);
+        assertThat(jdbc.queryForObject("SELECT code_value FROM code WHERE id = 1", String.class)).isEqualTo("x");
     }
 
     @Test

@@ -79,5 +79,25 @@ public interface CodeRepository extends JpaRepository<Code, Long> {
 
     long countByStateNotAndOriginServer_StateAndDateCreationLessThanEqual(CodeState state, boolean state1, Date dateCreation);
 
+    // ---- Key rotation (CodeKeyRotation) ----------------------------------------------------------
+
+    @Query("select count(c) from Code c where c.code_value is not null")
+    long countEncryptedValues();
+
+    @Query("select count(c) from Code c where c.code_value like :pattern")
+    long countValuesLike(@Param("pattern") String pattern);
+
+    /** Rows of [id, code_value] after {@code afterId} whose value does not match {@code pattern}, by id. */
+    @Query("select c.id, c.code_value from Code c where c.id > :afterId and c.code_value is not null " +
+           "and c.code_value not like :pattern order by c.id")
+    List<Object[]> findValuesNotLike(@Param("afterId") Long afterId, @Param("pattern") String pattern,
+                                     org.springframework.data.domain.Pageable page);
+
+    /** Compare-and-set: changes nothing when the value was changed meanwhile. */
+    @Transactional
+    @Modifying
+    @Query("update Code c set c.code_value = :next where c.id = :id and c.code_value = :previous")
+    int replaceValue(@Param("id") Long id, @Param("previous") String previous, @Param("next") String next);
+
 
 }

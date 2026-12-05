@@ -21,6 +21,8 @@ public class Code {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "id", nullable = false)
     private Long id;
+    /** Encrypted by CodeCipher: AES-GCM "gcm:<key>:<base64>", or the legacy AES-CBC base64. */
+    @Column(name = "code_value", length = 8192)
     private String code_value;
     @Column(name = "date_creation", nullable = false)
     private Date dateCreation;

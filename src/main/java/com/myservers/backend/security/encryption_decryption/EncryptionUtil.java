@@ -1,71 +1,57 @@
 package com.myservers.backend.security.encryption_decryption;
 
 import javax.crypto.Cipher;
-import javax.crypto.KeyGenerator;
-import javax.crypto.SecretKey;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
+import java.util.Arrays;
 import java.util.Base64;
 
-public class EncryptionUtil {
+/**
+ * The legacy code formats, kept for {@link CodeCipher}: reading the values written before the key ring, and
+ * producing the format the legacy frontend decrypts in the browser. New values are written by
+ * {@link CodeCipher#encrypt} (AES-GCM); do not call this class directly.
+ */
+public final class EncryptionUtil {
 
-    // Generate AES key
-    public static SecretKey generateAESKey() throws Exception {
-        KeyGenerator keyGenerator = KeyGenerator.getInstance("AES");
-        keyGenerator.init(128); // AES 128-bit encryption
-        return keyGenerator.generateKey();
+    private static final int IV_BYTES = 16;
+    private static final SecureRandom RANDOM = new SecureRandom();
+
+    private EncryptionUtil() {
     }
 
-    // Encrypt the value
-    public static String encrypt(String data, String key) throws Exception {
-        SecretKeySpec secretKey = new SecretKeySpec(key.getBytes(), "AES");
-
-        Cipher cipher = Cipher.getInstance("AES");
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey);
-        byte[] encrypted = cipher.doFinal(data.getBytes());
-        return Base64.getEncoder().encodeToString(encrypted);
-    }
+    /** Base64(IV[16] + AES/CBC/PKCS5 ciphertext): the legacy format, also the one of the legacy frontend. */
     public static String encrypt1(String data, String key) throws Exception {
-        byte[] iv = new byte[16];  // Generate random IV
-        new SecureRandom().nextBytes(iv); // Random IV for each encryption
-        IvParameterSpec ivSpec = new IvParameterSpec(iv);
-
-        SecretKeySpec secretKey = new SecretKeySpec(key.getBytes(), "AES");
-
+        byte[] iv = new byte[IV_BYTES];
+        RANDOM.nextBytes(iv);
         Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-        cipher.init(Cipher.ENCRYPT_MODE, secretKey, ivSpec);
-
-        byte[] encrypted = cipher.doFinal(data.getBytes());
-
-        // Combine IV and encrypted data, then Base64 encode it for transmission
+        cipher.init(Cipher.ENCRYPT_MODE, legacyKey(key), new IvParameterSpec(iv));
+        byte[] encrypted = cipher.doFinal(data.getBytes(StandardCharsets.UTF_8));
         byte[] encryptedWithIv = new byte[iv.length + encrypted.length];
         System.arraycopy(iv, 0, encryptedWithIv, 0, iv.length);
         System.arraycopy(encrypted, 0, encryptedWithIv, iv.length, encrypted.length);
-
         return Base64.getEncoder().encodeToString(encryptedWithIv);
     }
 
-    /**
-     * Decrypts a value produced by {@link #encrypt1}: Base64(IV[16] + AES/CBC/PKCS5 ciphertext).
-     * Lets the server reveal a code to its owner, so the frontend no longer needs the key.
-     */
+    /** Reads a value produced by {@link #encrypt1}. */
     public static String decrypt1(String encryptedWithIv, String key) throws Exception {
         byte[] all = Base64.getDecoder().decode(encryptedWithIv);
-        byte[] iv = java.util.Arrays.copyOfRange(all, 0, 16);
-        byte[] cipherText = java.util.Arrays.copyOfRange(all, 16, all.length);
+        byte[] iv = Arrays.copyOfRange(all, 0, IV_BYTES);
+        byte[] cipherText = Arrays.copyOfRange(all, IV_BYTES, all.length);
         Cipher cipher = Cipher.getInstance("AES/CBC/PKCS5Padding");
-        cipher.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key.getBytes(), "AES"), new IvParameterSpec(iv));
-        return new String(cipher.doFinal(cipherText), java.nio.charset.StandardCharsets.UTF_8);
+        cipher.init(Cipher.DECRYPT_MODE, legacyKey(key), new IvParameterSpec(iv));
+        return new String(cipher.doFinal(cipherText), StandardCharsets.UTF_8);
     }
 
-    // Decrypt the value (for testing purposes in Spring Boot side)
+    /** Reads the oldest values, written with AES/ECB (the JCE default for "AES"). Nothing writes this format now. */
     public static String decrypt(String encryptedData, String key) throws Exception {
-        SecretKeySpec secretKey = new SecretKeySpec(key.getBytes(), "AES");
-        Cipher cipher = Cipher.getInstance("AES");
-        cipher.init(Cipher.DECRYPT_MODE, secretKey);
-        byte[] decoded = Base64.getDecoder().decode(encryptedData);
-        byte[] decrypted = cipher.doFinal(decoded);
-        return new String(decrypted);
+        Cipher cipher = Cipher.getInstance("AES/ECB/PKCS5Padding");
+        cipher.init(Cipher.DECRYPT_MODE, legacyKey(key));
+        return new String(cipher.doFinal(Base64.getDecoder().decode(encryptedData)), StandardCharsets.UTF_8);
+    }
+
+    private static SecretKeySpec legacyKey(String key) {
+        return new SecretKeySpec(key.getBytes(StandardCharsets.UTF_8), "AES");
     }
 }
