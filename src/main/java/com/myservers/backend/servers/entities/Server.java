@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Admin;
 import jakarta.persistence.*;
 import lombok.*;
@@ -37,7 +38,8 @@ public class Server {
     private ServerType serverType = ServerType.CODE_BASED; // Default to code-based
 
     private String description;
-    private Double price;
+    @Column(precision = 14, scale = 3)
+    private BigDecimal price;
     private Integer duration_months;
     private Boolean active;
 
@@ -55,7 +57,7 @@ public class Server {
     }
 
     public Server(Admin added_by, String name_serv, Date date_creation, boolean state, String logo, Admin updated_by,
-                  String description, Double price, Integer duration_months, Boolean active, ServerType serverType) {
+                  String description, BigDecimal price, Integer duration_months, Boolean active, ServerType serverType) {
         this.added_by = added_by;
         this.name_serv = name_serv;
         this.date_creation = date_creation;

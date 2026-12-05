@@ -1,4 +1,5 @@
 package com.myservers.backend.servers.classes;
+import java.math.BigDecimal;
 import com.myservers.backend.servers.entities.SubscrptionState;
 import com.myservers.backend.users.classes.UserResponse;
 import lombok.*;
@@ -15,5 +16,5 @@ public class  Purchase {
     private SubscrptionState  state;
     private UserResponse user;
     private CodeType Code;
-    private float price_after_discount;
+    private BigDecimal price_after_discount;
 }

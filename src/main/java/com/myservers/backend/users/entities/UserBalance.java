@@ -1,5 +1,6 @@
 package com.myservers.backend.users.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.User;
 import jakarta.persistence.*;
 import lombok.*;
@@ -23,14 +24,14 @@ public class UserBalance {
     @JoinColumn(name = "user_id", nullable = false, unique = true)
     private User user;
 
-    @Column(name = "balance", nullable = false)
-    private Double balance = 0.0;
+    @Column(name = "balance", nullable = false, precision = 14, scale = 3)
+    private BigDecimal balance = BigDecimal.ZERO;
 
-    @Column(name = "total_deposited", nullable = false)
-    private Double totalDeposited = 0.0;
+    @Column(name = "total_deposited", nullable = false, precision = 14, scale = 3)
+    private BigDecimal totalDeposited = BigDecimal.ZERO;
 
-    @Column(name = "total_spent", nullable = false)
-    private Double totalSpent = 0.0;
+    @Column(name = "total_spent", nullable = false, precision = 14, scale = 3)
+    private BigDecimal totalSpent = BigDecimal.ZERO;
 
     @Column(name = "last_updated", nullable = false)
     private Date lastUpdated;

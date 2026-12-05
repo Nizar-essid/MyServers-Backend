@@ -4,6 +4,7 @@ import com.myservers.backend.users.entities.UserBalance;
 import com.myservers.backend.users.services.WalletService.Movement;
 import com.myservers.backend.users.repositories.UserBalanceRepository;
 import com.myservers.backend.security.auth.entities.User;
+import com.myservers.backend.security.auth.repositories.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +22,9 @@ public class UserBalanceService {
 
     @Autowired
     private UserBalanceRepository userBalanceRepository;
+
+    @Autowired
+    private UserRepository userRepository;
 
     public List<UserBalance> getAllActiveBalances() {
         return userBalanceRepository.findAllActiveBalances();
@@ -41,9 +45,9 @@ public class UserBalanceService {
     public UserBalance createBalance(User user) {
         UserBalance balance = UserBalance.builder()
                 .user(user)
-                .balance(0.0)
-                .totalDeposited(0.0)
-                .totalSpent(0.0)
+                .balance(Money.of(user.getBalance()))
+                .totalDeposited(Money.ZERO)
+                .totalSpent(Money.ZERO)
                 .lastUpdated(new Date())
                 .isActive(true)
                 .build();
@@ -55,7 +59,7 @@ public class UserBalanceService {
     // recorded in the wallet ledger as adjustments.
 
     @Transactional
-    public UserBalance addBalance(Long userId, Double amount) {
+    public UserBalance addBalance(Long userId, BigDecimal amount) {
         User user = walletService.lock(Math.toIntExact(userId));
         BigDecimal value = Money.of(amount);
         if (value.signum() > 0) {
@@ -67,7 +71,7 @@ public class UserBalanceService {
     }
 
     @Transactional
-    public UserBalance deductBalance(Long userId, Double amount) {
+    public UserBalance deductBalance(Long userId, BigDecimal amount) {
         User user = walletService.lock(Math.toIntExact(userId));
         BigDecimal value = Money.of(amount);
         if (value.signum() <= 0) {
@@ -81,7 +85,7 @@ public class UserBalanceService {
     }
 
     @Transactional
-    public UserBalance updateBalance(Long userId, Double newBalance) {
+    public UserBalance updateBalance(Long userId, BigDecimal newBalance) {
         User user = walletService.lock(Math.toIntExact(userId));
         BigDecimal value = Money.of(newBalance);
         if (value.signum() < 0) {
@@ -95,13 +99,12 @@ public class UserBalanceService {
         return userBalanceRepository.findByUser(user).orElseGet(() -> createBalance(user));
     }
 
-    public boolean hasSufficientBalance(Long userId, Double amount) {
-        return getCurrentBalance(userId) >= amount;
+    public boolean hasSufficientBalance(Long userId, BigDecimal amount) {
+        return getCurrentBalance(userId).compareTo(Money.of(amount)) >= 0;
     }
 
     /** The balance the customer actually spends (users.balance), not the legacy mirror. */
-    public Double getCurrentBalance(Long userId) {
-        Optional<UserBalance> balanceOpt = userBalanceRepository.findByUserId(userId);
-        return balanceOpt.map(balance -> balance.getUser().getBalance().doubleValue()).orElse(0.0);
+    public BigDecimal getCurrentBalance(Long userId) {
+        return userRepository.findById(Math.toIntExact(userId)).map(user -> Money.of(user.getBalance())).orElse(Money.ZERO);
     }
 }

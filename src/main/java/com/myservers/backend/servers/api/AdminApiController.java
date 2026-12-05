@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.api;
 
+import java.math.BigDecimal;
 import com.fasterxml.jackson.annotation.JsonInclude;
 import com.myservers.backend.security.encryption_decryption.EncryptionUtil;
 import com.myservers.backend.servers.entities.Code;
@@ -23,6 +24,7 @@ import java.util.Comparator;
 import java.util.Date;
 import java.util.List;
 import java.util.stream.StreamSupport;
+import com.myservers.backend.users.services.Money;
 
 /** Administration API v2: dashboard figures and purchase records. */
 @RestController
@@ -39,8 +41,8 @@ public class AdminApiController {
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record AdminPurchase(Long id, String state, Integer customerId, String customerEmail, String customerName,
-                                Long serverId, String serverName, Integer durationMonths, double price, Double originalPrice,
-                                Double discountPercentage, Double cost, Date createdAt, Date updatedAt) {
+                                Long serverId, String serverName, Integer durationMonths, BigDecimal price, BigDecimal originalPrice,
+                                BigDecimal discountPercentage, BigDecimal cost, Date createdAt, Date updatedAt) {
     }
 
     @GetMapping("/dashboard")
@@ -82,8 +84,8 @@ public class AdminApiController {
     private static AdminPurchase toAdminPurchase(Subscription s) {
         Code code = s.getRelatedCode();
         Server server = code != null ? code.getOriginServer() : null;
-        Double original = code != null && code.getPrice() != null ? code.getPrice().doubleValue() : null;
-        double paid = s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount() : (original != null ? original : 0.0);
+        BigDecimal original = code != null ? code.getPrice() : null;
+        BigDecimal paid = s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount() : Money.of(original);
         var purchaser = s.getPurchaser();
         return new AdminPurchase(
                 s.getIdSubscription(),
@@ -97,7 +99,7 @@ public class AdminApiController {
                 paid,
                 original,
                 s.getDiscountPercentage(),
-                code != null && code.getCost() != null ? code.getCost().doubleValue() : null,
+                code != null ? code.getCost() : null,
                 s.getDate_creation(),
                 s.getDateLatestUpdate());
     }

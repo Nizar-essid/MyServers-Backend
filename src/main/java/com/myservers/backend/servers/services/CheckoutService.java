@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
+import com.myservers.backend.users.services.Money;
+import java.math.BigDecimal;
 
 /**
  * Customer catalog and checkout (API v2).
@@ -68,14 +70,14 @@ public class CheckoutService {
         requireServerAccess(user);
         Map<Long, List<CodeStockRow>> stock = codeRepository.stockSummary().stream()
                 .collect(Collectors.groupingBy(CodeStockRow::serverId));
-        Double defaultDiscount = discountsService.computeDefaultGroupDiscount(user.getId()).filter(d -> d > 0).orElse(null);
+        BigDecimal defaultDiscount = discountsService.computeDefaultGroupDiscount(user.getId()).filter(d -> d.signum() > 0).orElse(null);
 
         List<CustomerDtos.CatalogServer> servers = new ArrayList<>();
         for (Server server : serverRepository.findAll()) {
             if (!serverAccessRestrictionService.hasServerAccessForUser(user, server.getId())) {
                 continue;
             }
-            double discount = discountFor(user, server.getId());
+            BigDecimal discount = discountFor(user, server.getId());
             boolean onDemand = server.getServerType() == ServerType.ONDEMAND;
             servers.add(new CustomerDtos.CatalogServer(
                     server.getId(),
@@ -87,7 +89,7 @@ public class CheckoutService {
                     server.getCategory() != null ? server.getCategory().getId() : null,
                     server.getCategory() != null ? server.getCategory().getName() : null,
                     onDemand ? server.getPrice() : null,
-                    onDemand && server.getPrice() != null ? discounted(server.getPrice(), discount) : null,
+                    onDemand && server.getPrice() != null ? Money.discounted(server.getPrice(), discount) : null,
                     onDemand ? server.getDuration_months() : null,
                     onDemand ? null : offers(stock.getOrDefault(server.getId(), List.of()), discount)));
         }
@@ -95,14 +97,14 @@ public class CheckoutService {
         return new CustomerDtos.Catalog(defaultDiscount, servers);
     }
 
-    private List<CustomerDtos.Offer> offers(List<CodeStockRow> rows, double discount) {
+    private List<CustomerDtos.Offer> offers(List<CodeStockRow> rows, BigDecimal discount) {
         Map<String, long[]> available = new LinkedHashMap<>();
         Map<String, CodeStockRow> keys = new LinkedHashMap<>();
         for (CodeStockRow row : rows) {
             if (row.price() == null || row.durationMonths() == null) {
                 continue;
             }
-            String key = row.durationMonths() + "|" + row.price();
+            String key = row.durationMonths() + "|" + Money.of(row.price()).toPlainString();
             keys.putIfAbsent(key, row);
             available.computeIfAbsent(key, k -> new long[1])[0] += row.state() == CodeState.AVAILABLE ? row.count() : 0;
         }
@@ -112,13 +114,14 @@ public class CheckoutService {
                 .filter(entry -> !anyInStock || available.get(entry.getKey())[0] > 0)
                 .map(entry -> {
                     CodeStockRow row = entry.getValue();
-                    double price = row.price();
+                    BigDecimal price = Money.of(row.price());
+                    boolean discounted = discount.signum() > 0;
                     return new CustomerDtos.Offer(row.durationMonths(), price,
-                            discount > 0 ? discounted(price, discount) : null,
-                            discount > 0 ? discount : null,
+                            discounted ? Money.discounted(price, discount) : null,
+                            discounted ? discount : null,
                             available.get(entry.getKey())[0]);
                 })
-                .sorted(Comparator.comparingInt(CustomerDtos.Offer::durationMonths).thenComparingDouble(CustomerDtos.Offer::price))
+                .sorted(Comparator.comparingInt(CustomerDtos.Offer::durationMonths).thenComparing(CustomerDtos.Offer::price))
                 .toList();
     }
 
@@ -150,11 +153,12 @@ public class CheckoutService {
             throw new CustomerApiException(HttpStatus.BAD_REQUEST, "ON_DEMAND_SERVER", "This server is sold on demand");
         }
 
-        Code code = codesService.reserveAvailableCode(server.getId(), request.durationMonths(), request.price().floatValue())
+        Code code = codesService.reserveAvailableCode(server.getId(), request.durationMonths(), request.price())
                 .orElseThrow(() -> new CustomerApiException(HttpStatus.CONFLICT, "OUT_OF_STOCK", "No code available for this offer"));
 
-        double basePrice = code.getPrice() != null ? code.getPrice() : request.price();
-        double discount = discountFor(user, server.getId());
+        BigDecimal basePrice = code.getPrice() != null ? code.getPrice() : Money.of(request.price());
+        BigDecimal discount = discountFor(user, server.getId());
+        boolean discounted = discount.signum() > 0;
         Subscription subscription = subscriptionRepository.save(Subscription.builder()
                 .date_creation(new Date())
                 .dateLatestUpdate(new Date())
@@ -162,18 +166,18 @@ public class CheckoutService {
                 .relatedCode(code)
                 .purchaser(user)
                 .verificationCode(verificationCodeService.generateToken(code.getId()))
-                .priceAfterDiscount(discount > 0 ? discounted(basePrice, discount) : null)
-                .discountPercentage(discount > 0 ? discount : null)
+                .priceAfterDiscount(discounted ? Money.discounted(basePrice, discount) : null)
+                .discountPercentage(discounted ? discount : null)
                 .build());
 
-        double paid = pay(user, subscription.getIdSubscription());
+        BigDecimal paid = pay(user, subscription.getIdSubscription());
         return new CustomerDtos.CheckoutResult(subscription.getIdSubscription(), paid, currentBalance(user));
     }
 
     /** Pays a purchase started with the e-mail confirmation flow. */
     @Transactional
     public CustomerDtos.CheckoutResult payPending(User user, Long purchaseId) {
-        double paid = pay(user, purchaseId);
+        BigDecimal paid = pay(user, purchaseId);
         return new CustomerDtos.CheckoutResult(purchaseId, paid, currentBalance(user));
     }
 
@@ -198,10 +202,10 @@ public class CheckoutService {
 
     // ------------------------------------------------------------------------------------------
 
-    private double pay(User user, Long purchaseId) {
+    private BigDecimal pay(User user, Long purchaseId) {
         ownedPurchase(user, purchaseId);
         try {
-            double paid = codesService.payCode(user.getId(), purchaseId);
+            BigDecimal paid = codesService.payCode(user.getId(), purchaseId);
             notifyPurchase(user, purchaseId, paid);
             return paid;
         } catch (CodesService.PurchaseAlreadyCompletedException e) {
@@ -225,30 +229,20 @@ public class CheckoutService {
         }
     }
 
-    private double discountFor(User user, Long serverId) {
-        double max = 0.0;
-        try {
-            max = Math.max(max, discountsService.computeEffectiveDiscount(user.getId(), serverId).orElse(0.0));
-            max = Math.max(max, discountsService.computeDefaultGroupDiscount(user.getId()).orElse(0.0));
-        } catch (RuntimeException e) {
-            log.warn("Discount computation failed for user {} and server {}", user.getId(), serverId);
-        }
-        return Math.min(max, 100.0);
+    /** The best discount the customer has on this server: per-server (own or group) or group-wide. */
+    private BigDecimal discountFor(User user, Long serverId) {
+        return discountsService.bestDiscount(user.getId(), serverId);
     }
 
-    private static double discounted(double price, double discountPercent) {
-        return Math.round(price * (1 - discountPercent / 100.0) * 100.0) / 100.0;
-    }
-
-    private double currentBalance(User user) {
-        return userRepository.findById(user.getId()).map(u -> u.getBalance().doubleValue()).orElse(0.0);
+    private BigDecimal currentBalance(User user) {
+        return userRepository.findById(user.getId()).map(u -> Money.of(u.getBalance())).orElse(Money.ZERO);
     }
 
     private CustomerDtos.Purchase toPurchase(Subscription s) {
         Code code = s.getRelatedCode();
         Server server = code != null ? code.getOriginServer() : null;
-        Double original = code != null && code.getPrice() != null ? code.getPrice().doubleValue() : null;
-        double paid = s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount() : (original != null ? original : 0.0);
+        BigDecimal original = code != null ? code.getPrice() : null;
+        BigDecimal paid = s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount() : Money.of(original);
         return new CustomerDtos.Purchase(
                 s.getIdSubscription(),
                 s.getState() != null ? s.getState().name() : null,
@@ -263,7 +257,7 @@ public class CheckoutService {
                 s.getDateLatestUpdate());
     }
 
-    private void notifyPurchase(User user, Long purchaseId, double amount) {
+    private void notifyPurchase(User user, Long purchaseId, BigDecimal amount) {
         // Delivered after commit by PurchaseNotificationListener, in its own transaction: a notification
         // problem can neither block nor roll back a payment.
         events.publishEvent(new PurchaseCompletedEvent(user.getId(), user.getEmail(), purchaseId, amount));

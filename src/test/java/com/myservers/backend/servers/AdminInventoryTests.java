@@ -88,7 +88,7 @@ class AdminInventoryTests {
 
     private Code code(String value, CodeState state, float price, float cost) throws Exception {
         return codeRepository.save(Code.builder().code_value(EncryptionUtil.encrypt1(value, KEY)).dateCreation(new Date())
-                .state(state).subscriptionDuration(6).price(price).cost(cost).originServer(server).build());
+                .state(state).subscriptionDuration(6).price(com.myservers.backend.users.services.Money.of(price)).cost(com.myservers.backend.users.services.Money.of(cost)).originServer(server).build());
     }
 
     @Test
@@ -147,15 +147,15 @@ class AdminInventoryTests {
                 .filter(c -> c.getSubscriptionDuration() == 3).toList();
         assertThat(added).hasSize(3).allSatisfy(c -> {
             assertThat(c.getState()).isEqualTo(CodeState.AVAILABLE);
-            assertThat(c.getPrice()).isEqualTo(20f);
-            assertThat(c.getCost()).isEqualTo(11f);
+            assertThat(c.getPrice()).isEqualByComparingTo("20");
+            assertThat(c.getCost()).isEqualByComparingTo("11");
         });
     }
 
     @Test
     void importRejectsOnDemandServersAndBadPrices() throws Exception {
         Server onDemand = serverRepository.save(Server.builder().name_serv("OD " + UUID.randomUUID()).state(true)
-                .date_creation(new Date()).serverType(ServerType.ONDEMAND).price(10.0).build());
+                .date_creation(new Date()).serverType(ServerType.ONDEMAND).price(new java.math.BigDecimal("10.0")).build());
         mvc.perform(post("/api/v1/servers/admin/servers/" + onDemand.getId() + "/codes/import")
                         .header("Authorization", adminToken).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"durationMonths\":1,\"price\":5,\"codes\":[\"ABCDEF\"]}"))
@@ -182,10 +182,10 @@ class AdminInventoryTests {
                 .satisfies(c -> {
                     assertThat(c.getState()).isEqualTo(CodeState.AVAILABLE);
                     assertThat(c.getSubscriptionDuration()).isEqualTo(12);
-                    assertThat(c.getPrice()).isEqualTo(25f);
-                    assertThat(c.getCost()).isEqualTo(15f);
+                    assertThat(c.getPrice()).isEqualByComparingTo("25");
+                    assertThat(c.getCost()).isEqualByComparingTo("15");
                 });
-        assertThat(codeRepository.findById(sold.getId()).orElseThrow().getPrice()).isEqualTo(12.3f);
+        assertThat(codeRepository.findById(sold.getId()).orElseThrow().getPrice()).isEqualByComparingTo("12.3");
         assertThat(codeRepository.findById(reserved.getId()).orElseThrow().getState()).isEqualTo(CodeState.REQUESTED);
     }
 
@@ -197,8 +197,8 @@ class AdminInventoryTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.updated").value(2));
         assertThat(codeRepository.findByOriginServer_Id(server.getId()).stream()
-                .filter(c -> c.getState() == CodeState.AVAILABLE).map(Code::getCost).toList())
-                .containsExactlyInAnyOrder(8f, 9f);
+                .filter(c -> c.getState() == CodeState.AVAILABLE).map(c -> c.getCost().doubleValue()).toList())
+                .containsExactlyInAnyOrder(8.0, 9.0);
     }
 
     @Test

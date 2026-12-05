@@ -1,5 +1,6 @@
 package com.myservers.backend.users.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.security.auth.entities.User;
 import jakarta.persistence.*;
@@ -30,14 +31,14 @@ public class BalanceChangeHistory {
     @JoinColumn(name = "admin_id", nullable = true)
     private Admin admin;
 
-    @Column(name = "amount", nullable = false)
-    private Double amount;
+    @Column(name = "amount", nullable = false, precision = 14, scale = 3)
+    private BigDecimal amount;
 
-    @Column(name = "previous_balance", nullable = false)
-    private Double previousBalance;
+    @Column(name = "previous_balance", nullable = false, precision = 14, scale = 3)
+    private BigDecimal previousBalance;
 
-    @Column(name = "new_balance", nullable = false)
-    private Double newBalance;
+    @Column(name = "new_balance", nullable = false, precision = 14, scale = 3)
+    private BigDecimal newBalance;
 
     @Column(name = "change_type", nullable = false)
     @Enumerated(EnumType.STRING)

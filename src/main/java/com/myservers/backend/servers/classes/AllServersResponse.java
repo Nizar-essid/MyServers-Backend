@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.classes;
 
+import java.math.BigDecimal;
 import lombok.*;
 
 
@@ -22,7 +23,7 @@ public class AllServersResponse {
     private List<CodeType> codes;
     private String serverType;
     private String description;
-    private Double price;
+    private BigDecimal price;
     private Integer duration_months;
     private Boolean active;
     private Long categoryId;

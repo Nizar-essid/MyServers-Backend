@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Admin;
 import jakarta.persistence.*;
 import lombok.*;
@@ -32,9 +33,10 @@ public class Code {
     private CodeState state;
     @Column(name = "subscription_duration", nullable = false)
     private Integer subscriptionDuration;
-    private Float price;
-    @Column(name = "cost", nullable = true)
-    private Float cost;
+    @Column(precision = 14, scale = 3)
+    private BigDecimal price;
+    @Column(name = "cost", nullable = true, precision = 14, scale = 3)
+    private BigDecimal cost;
     @ManyToOne
     @JoinColumn(name = "origin_server_id")
     private Server originServer;

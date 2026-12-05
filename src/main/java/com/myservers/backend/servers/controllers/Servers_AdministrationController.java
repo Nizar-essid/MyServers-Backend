@@ -38,6 +38,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import com.myservers.backend.users.services.Money;
 
 
 @RestController
@@ -87,8 +88,8 @@ private VerificationCodeService verificationCodeService;
                     codeService.saveCode( Code.builder()
                             .added_by((Admin) user)
                             .originServer(finalServer)
-                            .price((float) code.getPrice())
-                            .cost(code.getCost() != null ? (float) code.getCost() : null)
+                            .price(Money.of(code.getPrice()))
+                            .cost(Money.ofNullable(code.getCost()))
                             .subscriptionDuration((int) code.getSubscription_duration())
                             .code_value(EncryptionUtil.encrypt1(code.getValue(), Objects.requireNonNull(env.getProperty("security.AESKEY"))))
                             .state(CodeState.AVAILABLE)
@@ -121,7 +122,7 @@ private VerificationCodeService verificationCodeService;
             var server = Server.builder()
                     .name_serv(bodyRequest.getName_serv())
                     .description(bodyRequest.getDescription())
-                    .price(bodyRequest.getPrice() != null ? bodyRequest.getPrice() : 0.0)
+                    .price(Money.of(bodyRequest.getPrice()))
                     .duration_months(bodyRequest.getDuration_months() != null ? bodyRequest.getDuration_months() : 1)
                     .active(bodyRequest.getActive() != null ? bodyRequest.getActive() : true)
                     .logo(bodyRequest.getLogo())
@@ -165,8 +166,8 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
           .state(CodeState.AVAILABLE)
                     .added_by((Admin) user)
                     .originServer(server)
-                    .price((float) bodyRequest.getCode_details().getPrice())
-                    .cost(bodyRequest.getCode_details().getCost() != null ? (float) bodyRequest.getCode_details().getCost() : null)
+                    .price(Money.of(bodyRequest.getCode_details().getPrice()))
+                    .cost(Money.ofNullable(bodyRequest.getCode_details().getCost()))
                     .subscriptionDuration((int) bodyRequest.getCode_details().getSubscription_duration())
                     .dateCreation(new Date())
                     .build();
@@ -201,8 +202,8 @@ public GeneralResponse addCode(@RequestBody AddCodeRequest bodyRequest ) throws 
                         .state(CodeState.AVAILABLE)
                         .added_by((Admin) user)
                         .originServer(server)
-                        .price((float) codeDetails.getPrice())
-                        .cost(codeDetails.getCost() != null ? (float) codeDetails.getCost() : null)
+                        .price(Money.of(codeDetails.getPrice()))
+                        .cost(Money.ofNullable(codeDetails.getCost()))
                         .subscriptionDuration((int) codeDetails.getSubscription_duration())
                         .dateCreation(new Date())
                         .build();
@@ -489,7 +490,7 @@ var id_server=(Integer)requestBody.get("id");
 
                 purchases.add(Purchase.builder()
                                 .id(Math.toIntExact(s.getIdSubscription()))
-                                .price_after_discount(s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount().floatValue() : s.getRelatedCode().getPrice())
+                                .price_after_discount(s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount() : s.getRelatedCode().getPrice())
                                 .state(s.getState())
                                 .Code(codetype)
                                 .user(UserResponse.builder().email(s.getPurchaser().getEmail()).build())

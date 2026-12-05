@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.Date;
 import java.util.List;
 import java.util.Optional;
+import java.math.BigDecimal;
 
 public interface UserRepository extends JpaRepository<User, Integer> {
 
@@ -51,10 +52,6 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
    @Transactional
    @Modifying
-   @Query("update User u set  u.balance = ?1 where u.id = ?2")
-   int updateBalanceById(float balance, Integer id);
-   @Transactional
-   @Modifying
    @Query("update User u set u.telephone = ?1 where u.id = ?2")
    int updateTelephoneById(int telephone, Integer id);
 
@@ -85,7 +82,7 @@ public interface UserRepository extends JpaRepository<User, Integer> {
    long countUsersCreatedBeforeOrIn(@Param("endDate") Date endDate);
 
    @Query("SELECT COALESCE(SUM(u.balance), 0) FROM User u WHERE u.date_creation <= :endDate AND u.state = true AND u.role = com.myservers.backend.security.auth.entities.Role.USER")
-   double getCumulativeBalanceBeforeOrIn(@Param("endDate") Date endDate);
+   BigDecimal getCumulativeBalanceBeforeOrIn(@Param("endDate") Date endDate);
 
       // User Group related methods (ManyToMany relationship)
    @Query("SELECT u FROM User u JOIN u.userGroups ug WHERE ug = :userGroup AND u.state = true")

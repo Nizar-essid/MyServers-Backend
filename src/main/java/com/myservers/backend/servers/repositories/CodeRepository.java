@@ -1,6 +1,7 @@
 package com.myservers.backend.servers.repositories;
 
 
+import java.math.BigDecimal;
 import com.myservers.backend.servers.entities.Code;
 import com.myservers.backend.servers.entities.CodeState;
 import com.myservers.backend.servers.entities.Server;
@@ -31,7 +32,7 @@ public interface CodeRepository extends JpaRepository<Code, Long> {
 
     /** Candidates for a purchase: only AVAILABLE codes, oldest first. */
     List<Code> findByOriginServer_IdAndSubscriptionDurationAndPriceAndStateOrderByDateCreationAsc(
-            Long serverId, Integer subscriptionDuration, Float price, CodeState state,
+            Long serverId, Integer subscriptionDuration, BigDecimal price, CodeState state,
             org.springframework.data.domain.Pageable pageable);
 
     /**
@@ -59,7 +60,7 @@ public interface CodeRepository extends JpaRepository<Code, Long> {
 
     List<Code> findByOriginServer_Id(Long id);
 
-    Code findFirstByOriginServer_IdAndSubscriptionDurationAndPriceOrderByDateCreationAsc(Long id, Integer subscription_duration, Float price);
+    Code findFirstByOriginServer_IdAndSubscriptionDurationAndPriceOrderByDateCreationAsc(Long id, Integer subscription_duration, BigDecimal price);
 
     List<Code> findByOriginServer_IdAndState(Long id, CodeState state);
 

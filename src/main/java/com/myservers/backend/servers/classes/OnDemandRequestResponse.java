@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.classes;
 
+import java.math.BigDecimal;
 import com.myservers.backend.servers.entities.RequestStatus;
 import lombok.*;
 
@@ -21,8 +22,8 @@ public class OnDemandRequestResponse {
     private String serverLogo;
     private String macAddress;
     private String deviceKey;
-    private Float price;
-    private Float priceAfterDiscount;
+    private BigDecimal price;
+    private BigDecimal priceAfterDiscount;
     private Integer durationMonths;
     private RequestStatus status;
     private Date requestDate;

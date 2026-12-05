@@ -58,7 +58,7 @@ class CustomerApiTests {
                 .date_creation(new Date()).serverType(ServerType.CODE_BASED).build());
         for (String value : new String[]{"ABC-111", "ABC-222"}) {
             codeRepository.save(Code.builder().code_value(EncryptionUtil.encrypt1(value, AES_KEY)).dateCreation(new Date())
-                    .state(CodeState.AVAILABLE).subscriptionDuration(12).price(30f).originServer(server).build());
+                    .state(CodeState.AVAILABLE).subscriptionDuration(12).price(new java.math.BigDecimal("30")).originServer(server).build());
         }
         buyer = newBuyer(100f);
         token = "Bearer " + jwtService.generateToken(buyer);

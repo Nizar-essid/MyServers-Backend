@@ -144,7 +144,7 @@ public class CodesService {
      * reservation is now a conditional update, so two concurrent buyers never get the same code.</p>
      */
     @Transactional
-    public Optional<Code> reserveAvailableCode(long serverId, Integer duration, Float price) {
+    public Optional<Code> reserveAvailableCode(long serverId, Integer duration, BigDecimal price) {
         List<Code> candidates = codeRepository.findByOriginServer_IdAndSubscriptionDurationAndPriceAndStateOrderByDateCreationAsc(
                 serverId, duration, price, CodeState.AVAILABLE, PageRequest.of(0, 10));
         for (Code candidate : candidates) {
@@ -165,7 +165,7 @@ public class CodesService {
      * @return the amount debited
      */
     @Transactional
-    public double payCode(Integer userId, Long subscriptionId) {
+    public BigDecimal payCode(Integer userId, Long subscriptionId) {
         User buyer = walletService.lock(userId);
         Subscription subscription = subscriptionRepository.findByIdForUpdate(subscriptionId)
                 .orElseThrow(() -> new IllegalArgumentException("Purchase not found"));
@@ -199,7 +199,7 @@ public class CodesService {
                 SubscrptionState.INPROCESS, SubscrptionState.COMPLETED, now) != 1) {
             throw new PurchaseAlreadyCompletedException();
         }
-        return payable.doubleValue();
+        return payable;
     }
 
     public static class PurchaseAlreadyCompletedException extends RuntimeException {
@@ -253,8 +253,8 @@ public class CodesService {
                         .build();
             }
 
-            code.setPrice((float) codeDetails.getPrice());
-            code.setCost(codeDetails.getCost() != null ? (float) codeDetails.getCost() : null);
+            code.setPrice(Money.of(codeDetails.getPrice()));
+            code.setCost(Money.ofNullable(codeDetails.getCost()));
             code.setSubscriptionDuration((int) codeDetails.getSubscription_duration());
             code.setLastest_Update(new Date());
             codeRepository.save(code);

@@ -21,6 +21,7 @@ import java.util.List;
 
 import com.myservers.backend.users.entities.UserGroup;
 import com.myservers.backend.users.services.UserGroupAssignmentService;
+import java.math.BigDecimal;
 
 
 @RestController
@@ -52,14 +53,14 @@ public class EndUsersController {
         userDetails.put("email",user.getEmail());
 
         // Compute highest discount percentage among user's groups (null if none)
-        Double userDiscountPercentage = null;
+        BigDecimal userDiscountPercentage = null;
         try {
             List<UserGroup> groups = userGroupAssignmentService.getUserGroups(user.getId());
             if (groups != null && !groups.isEmpty()) {
                 userDiscountPercentage = groups.stream()
                         .map(UserGroup::getDiscountPercentage)
                         .filter(dp -> dp != null)
-                        .max(Double::compareTo)
+                        .max(BigDecimal::compareTo)
                         .orElse(null);
             }
         } catch (Exception e) {
@@ -79,14 +80,14 @@ public class EndUsersController {
             User user = authService.getUser();
 
             // 1) Compute default_discount_percentage (max across user's groups)
-            Double defaultDiscount = null;
+            BigDecimal defaultDiscount = null;
             try {
                 List<UserGroup> groups = userGroupAssignmentService.getUserGroups(user.getId());
                 if (groups != null && !groups.isEmpty()) {
                     defaultDiscount = groups.stream()
                             .map(UserGroup::getDiscountPercentage)
                             .filter(dp -> dp != null)
-                            .max(Double::compareTo)
+                            .max(BigDecimal::compareTo)
                             .orElse(null);
                 }
             } catch (Exception ignored) {}

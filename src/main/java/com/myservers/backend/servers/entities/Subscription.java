@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.User;
 import jakarta.persistence.*;
 import lombok.*;
@@ -42,10 +43,10 @@ public class Subscription {
     private Code relatedCode;
 
     // New field: price after discount (nullable if no discount)
-    @Column(name = "price_after_discount")
-    private Double priceAfterDiscount;
+    @Column(name = "price_after_discount", precision = 14, scale = 3)
+    private BigDecimal priceAfterDiscount;
 
     // New field: discount percentage applied (nullable if no discount)
-    @Column(name = "discount_percentage")
-    private Double discountPercentage;
+    @Column(name = "discount_percentage", precision = 6, scale = 3)
+    private BigDecimal discountPercentage;
 }

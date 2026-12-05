@@ -11,6 +11,7 @@ import org.springframework.stereotype.Repository;
 
 import java.util.Date;
 import java.util.List;
+import java.math.BigDecimal;
 
 @Repository
 public interface BalanceChangeHistoryRepository extends JpaRepository<BalanceChangeHistory, Long> {
@@ -50,11 +51,11 @@ public interface BalanceChangeHistoryRepository extends JpaRepository<BalanceCha
     Long countPaidChanges();
 
     @Query("SELECT SUM(bch.amount) FROM BalanceChangeHistory bch WHERE bch.paymentStatus = 'UNPAID' AND bch.isActive = true")
-    Double sumUnpaidAmounts();
+    BigDecimal sumUnpaidAmounts();
 
     @Query("SELECT SUM(bch.amount) FROM BalanceChangeHistory bch WHERE bch.paymentStatus = 'PAID' AND bch.isActive = true")
-    Double sumPaidAmounts();
+    BigDecimal sumPaidAmounts();
 
     @Query("SELECT SUM(bch.amount) FROM BalanceChangeHistory bch WHERE bch.changeDate BETWEEN :startDate AND :endDate AND bch.isActive = true")
-    Double sumBalanceChangesByDateRange(@Param("startDate") Date startDate, @Param("endDate") Date endDate);
+    BigDecimal sumBalanceChangesByDateRange(@Param("startDate") Date startDate, @Param("endDate") Date endDate);
 }

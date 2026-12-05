@@ -66,10 +66,10 @@ class AdminApiTests {
         Server server = serverRepository.save(Server.builder().name_serv("Dash " + UUID.randomUUID()).state(true).active(true)
                 .date_creation(new Date()).serverType(ServerType.CODE_BASED).build());
         Code code = codeRepository.save(Code.builder().code_value(EncryptionUtil.encrypt1("SUPPORT-42", "0123456789abcdef"))
-                .dateCreation(new Date()).state(CodeState.PURCHASED).subscriptionDuration(12).price(50f).cost(30f)
+                .dateCreation(new Date()).state(CodeState.PURCHASED).subscriptionDuration(12).price(new java.math.BigDecimal("50")).cost(new java.math.BigDecimal("30"))
                 .originServer(server).build());
         sale = subscriptionRepository.save(Subscription.builder().date_creation(new Date()).dateLatestUpdate(new Date())
-                .state(SubscrptionState.COMPLETED).relatedCode(code).purchaser(customer).priceAfterDiscount(45.0)
+                .state(SubscrptionState.COMPLETED).relatedCode(code).purchaser(customer).priceAfterDiscount(new java.math.BigDecimal("45.0"))
                 .verificationCode("v-" + UUID.randomUUID()).build());
     }
 

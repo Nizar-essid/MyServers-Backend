@@ -1,5 +1,6 @@
 package com.myservers.backend.users.api;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.repositories.UserRepository;
@@ -36,6 +37,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
+import com.myservers.backend.users.services.Money;
 
 /**
  * Group administration: one listing with member counts and area access, validated create and
@@ -202,7 +204,7 @@ public class AdminGroupsService {
 
     // ---- Helpers ---------------------------------------------------------------------------------
 
-    private record Valid(String name, String description, Double discount) {
+    private record Valid(String name, String description, BigDecimal discount) {
     }
 
     private Valid validate(GroupInput input, Long currentId) {
@@ -214,8 +216,8 @@ public class AdminGroupsService {
         if (name.length() > MAX_NAME || (description != null && description.length() > MAX_DESCRIPTION)) {
             throw new GroupException(HttpStatus.BAD_REQUEST, "TOO_LONG", "Name or description is too long");
         }
-        Double discount = input.discountPercentage();
-        if (discount != null && (discount.isNaN() || discount < 0 || discount > 100)) {
+        BigDecimal discount = input.discountPercentage();
+        if (discount != null && (discount.signum() < 0 || discount.compareTo(BigDecimal.valueOf(100)) > 0)) {
             throw new GroupException(HttpStatus.BAD_REQUEST, "INVALID_DISCOUNT", "The discount must be between 0 and 100");
         }
         boolean taken = groupRepository.findAll().stream()
@@ -223,7 +225,7 @@ public class AdminGroupsService {
         if (taken) {
             throw new GroupException(HttpStatus.CONFLICT, "NAME_TAKEN", "A group with this name already exists");
         }
-        return new Valid(name, description, discount == null || discount == 0 ? null : discount);
+        return new Valid(name, description, discount == null || discount.signum() == 0 ? null : Money.percent(discount));
     }
 
     private GroupSummary summary(UserGroup g, Map<Long, Long> members, Set<Long> servers, Set<Long> shop) {

@@ -53,7 +53,7 @@ public class OnDemandRequestService {
      */
     @Transactional
     public GeneralResponse createOnDemandRequest(User user, Long serverId, String macAddress,
-                                               String deviceKey, Integer durationMonths, Float priceAfterDiscount) {
+                                               String deviceKey, Integer durationMonths) {
         try {
             // Vérifier que le serveur existe et est de type ONDEMAND
             Optional<Server> serverOpt = serverRepository.findById(serverId);
@@ -84,8 +84,8 @@ public class OnDemandRequestService {
             }
 
             // Utiliser le prix fixe du serveur comme prix de base
-            Float basePrice = server.getPrice() != null ? server.getPrice().floatValue() : null;
-            if (basePrice == null || basePrice <= 0) {
+            BigDecimal basePrice = server.getPrice();
+            if (basePrice == null || basePrice.signum() <= 0) {
                 return GeneralResponse.builder()
                         .status(400L)
                         .result("Server price is not configured")
@@ -94,8 +94,8 @@ public class OnDemandRequestService {
             }
 
             // The discounted price used to be taken from the request body, so a customer could choose
-            // their own price. It is now computed server-side, like code purchases; the client value is ignored.
-            priceAfterDiscount = computeDiscountedPrice(user.getId(), server.getId(), basePrice);
+            // their own price. It is computed server-side, like code purchases.
+            BigDecimal priceAfterDiscount = computeDiscountedPrice(user.getId(), server.getId(), basePrice);
             BigDecimal finalPrice = Money.of(priceAfterDiscount != null ? priceAfterDiscount : basePrice);
             User lockedUser = walletService.lock(user.getId());
 
@@ -290,24 +290,9 @@ public class OnDemandRequestService {
      * Obtenir toutes les demandes d'un utilisateur
      */
     /** Highest of the per-server and default-group discounts, applied server-side. */
-    private Float computeDiscountedPrice(Integer userId, Long serverId, Float basePrice) {
-        try {
-            double maxDiscount = 0.0;
-            var perServer = discountsService.computeEffectiveDiscount(userId, serverId);
-            if (perServer.isPresent() && perServer.get() > 0) {
-                maxDiscount = Math.max(maxDiscount, perServer.get());
-            }
-            var defaultGroup = discountsService.computeDefaultGroupDiscount(userId);
-            if (defaultGroup.isPresent() && defaultGroup.get() > 0) {
-                maxDiscount = Math.max(maxDiscount, defaultGroup.get());
-            }
-            if (maxDiscount <= 0) {
-                return null;
-            }
-            return (float) (Math.round(basePrice * (1 - Math.min(maxDiscount, 100.0) / 100.0) * 100.0) / 100.0);
-        } catch (Exception e) {
-            return null;
-        }
+    private BigDecimal computeDiscountedPrice(Integer userId, Long serverId, BigDecimal basePrice) {
+        BigDecimal discount = discountsService.bestDiscount(userId, serverId);
+        return discount.signum() > 0 ? Money.discounted(basePrice, discount) : null;
     }
 
     public List<OnDemandRequestResponse> getUserRequests(Long userId) {

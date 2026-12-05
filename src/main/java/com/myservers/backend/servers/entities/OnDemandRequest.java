@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.User;
 import jakarta.persistence.*;
 import lombok.*;
@@ -35,11 +36,11 @@ public class OnDemandRequest {
     @Column(name = "device_key", nullable = false)
     private String deviceKey;
 
-    @Column(name = "price", nullable = false)
-    private Float price;
+    @Column(name = "price", nullable = false, precision = 14, scale = 3)
+    private BigDecimal price;
 
-    @Column(name = "price_after_discount")
-    private Float priceAfterDiscount;
+    @Column(name = "price_after_discount", precision = 14, scale = 3)
+    private BigDecimal priceAfterDiscount;
 
     @Column(name = "duration_months", nullable = false)
     private Integer durationMonths;
@@ -63,7 +64,7 @@ public class OnDemandRequest {
     private String adminNotes;
 
     public OnDemandRequest(User user, Server server, String macAddress, String deviceKey,
-                          Float price, Float priceAfterDiscount, Integer durationMonths) {
+                          BigDecimal price, BigDecimal priceAfterDiscount, Integer durationMonths) {
         this.user = user;
         this.server = server;
         this.macAddress = macAddress;

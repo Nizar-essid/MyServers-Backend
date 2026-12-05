@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.math.BigDecimal;
 
 @RestController
 @RequestMapping("/api/v1/servers/admin")
@@ -43,7 +44,7 @@ public class ServerDiscountsAdminController {
         try {
             Long serverId = Long.valueOf(body.get("serverId").toString());
             Integer userId = Integer.valueOf(body.get("userId").toString());
-            Double discountPercentage = Double.valueOf(body.get("discountPercentage").toString());
+            BigDecimal discountPercentage = new BigDecimal(body.get("discountPercentage").toString());
             Admin admin = authService.getAdmin();
 
             discountsService.setUserServerDiscount(admin, serverId, userId, discountPercentage);
@@ -88,7 +89,7 @@ public class ServerDiscountsAdminController {
         try {
             Long serverId = Long.valueOf(body.get("serverId").toString());
             Long groupId = Long.valueOf(body.get("groupId").toString());
-            Double discountPercentage = Double.valueOf(body.get("discountPercentage").toString());
+            BigDecimal discountPercentage = new BigDecimal(body.get("discountPercentage").toString());
             Admin admin = authService.getAdmin();
 
             discountsService.setGroupServerDiscount(admin, serverId, groupId, discountPercentage);

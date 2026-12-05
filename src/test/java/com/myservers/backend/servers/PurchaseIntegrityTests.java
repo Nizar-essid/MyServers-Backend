@@ -86,9 +86,9 @@ class PurchaseIntegrityTests {
         Code deleted = code(CodeState.DELETED, 20f, minutesAgo(20));
         Code available = code(CodeState.AVAILABLE, 20f, minutesAgo(10));
 
-        assertThat(codesService.reserveAvailableCode(server.getId(), DURATION, 20f))
+        assertThat(codesService.reserveAvailableCode(server.getId(), DURATION, new java.math.BigDecimal("20")))
                 .map(Code::getId).contains(available.getId());
-        assertThat(codesService.reserveAvailableCode(server.getId(), DURATION, 20f)).isEmpty();
+        assertThat(codesService.reserveAvailableCode(server.getId(), DURATION, new java.math.BigDecimal("20"))).isEmpty();
 
         assertThat(state(sold)).isEqualTo(CodeState.PURCHASED);
         assertThat(state(deleted)).isEqualTo(CodeState.DELETED);
@@ -102,7 +102,7 @@ class PurchaseIntegrityTests {
         }
         ExecutorService pool = Executors.newFixedThreadPool(8);
         try {
-            Callable<Long> reserve = () -> codesService.reserveAvailableCode(server.getId(), DURATION, 15f).map(Code::getId).orElse(-1L);
+            Callable<Long> reserve = () -> codesService.reserveAvailableCode(server.getId(), DURATION, new java.math.BigDecimal("15")).map(Code::getId).orElse(-1L);
             var futures = new java.util.ArrayList<Future<Long>>();
             for (int i = 0; i < 8; i++) {
                 futures.add(pool.submit(reserve));
@@ -122,7 +122,7 @@ class PurchaseIntegrityTests {
     void aPurchaseIsChargedExactlyOnce() {
         Subscription purchase = reserveAndStartPurchase(20f);
 
-        assertThat(codesService.payCode(buyer.getId(), purchase.getIdSubscription())).isEqualTo(20.0);
+        assertThat(codesService.payCode(buyer.getId(), purchase.getIdSubscription())).isEqualByComparingTo("20");
         assertThatThrownBy(() -> codesService.payCode(buyer.getId(), purchase.getIdSubscription()))
                 .isInstanceOf(CodesService.PurchaseAlreadyCompletedException.class);
 
@@ -154,14 +154,14 @@ class PurchaseIntegrityTests {
             codesService.updateCode(CodeDetails.builder()
                     .id(Math.toIntExact(code.getId()))
                     .value("")
-                    .price(30f)
+                    .price(new java.math.BigDecimal("30"))
                     .subscription_duration(DURATION)
                     .build(), null);
         }
 
         Code soldAfter = codeRepository.findById(sold.getId()).orElseThrow();
         assertThat(soldAfter.getState()).isEqualTo(CodeState.PURCHASED);
-        assertThat(soldAfter.getPrice()).isEqualTo(20f);
+        assertThat(soldAfter.getPrice()).isEqualByComparingTo("20");
         assertThat(state(reserved)).isEqualTo(CodeState.REQUESTED);
     }
 
@@ -171,17 +171,17 @@ class PurchaseIntegrityTests {
         buyer.setBalance(new java.math.BigDecimal("20"));
         userRepository.save(buyer);
         userBalanceRepository.save(UserBalance.builder()
-                .user(buyer).balance(50.0).totalDeposited(50.0).totalSpent(0.0)
+                .user(buyer).balance(new java.math.BigDecimal("50.0")).totalDeposited(new java.math.BigDecimal("50.0")).totalSpent(new java.math.BigDecimal("0.0"))
                 .lastUpdated(new Date()).isActive(true).build());
 
         BalanceChangeHistory change = balanceChangeHistoryService.createBalanceChange(
-                buyer, null, 10.0, BalanceChangeHistory.ChangeType.ADD,
+                buyer, null, new java.math.BigDecimal("10.0"), BalanceChangeHistory.ChangeType.ADD,
                 BalanceChangeHistory.PaymentStatus.PAID, "top-up");
 
-        assertThat(change.getPreviousBalance()).isEqualTo(20.0);
-        assertThat(change.getNewBalance()).isEqualTo(30.0);
+        assertThat(change.getPreviousBalance()).isEqualByComparingTo("20.0");
+        assertThat(change.getNewBalance()).isEqualByComparingTo("30.0");
         assertThat(balanceOf(buyer)).isEqualTo(30f);
-        assertThat(userBalanceRepository.findByUser(buyer).orElseThrow().getBalance()).isEqualTo(30.0);
+        assertThat(userBalanceRepository.findByUser(buyer).orElseThrow().getBalance()).isEqualByComparingTo("30.0");
     }
 
     @Test
@@ -217,7 +217,7 @@ class PurchaseIntegrityTests {
 
     private Subscription reserveAndStartPurchase(float price) {
         code(CodeState.AVAILABLE, price, minutesAgo(1));
-        Code reserved = codesService.reserveAvailableCode(server.getId(), DURATION, price).orElseThrow();
+        Code reserved = codesService.reserveAvailableCode(server.getId(), DURATION, com.myservers.backend.users.services.Money.of(price)).orElseThrow();
         return subscriptionRepository.save(Subscription.builder()
                 .date_creation(new Date())
                 .dateLatestUpdate(new Date())
@@ -235,7 +235,7 @@ class PurchaseIntegrityTests {
                 .lastest_Update(createdAt)
                 .state(state)
                 .subscriptionDuration(DURATION)
-                .price(price)
+                .price(com.myservers.backend.users.services.Money.of(price))
                 .originServer(server)
                 .build());
     }

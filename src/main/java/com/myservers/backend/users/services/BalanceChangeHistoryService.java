@@ -85,12 +85,12 @@ public class BalanceChangeHistoryService {
     public BalanceChangeHistory createBalanceChange(
             User user,
             Admin admin,
-            Double amount,
+            BigDecimal amount,
             BalanceChangeHistory.ChangeType changeType,
             BalanceChangeHistory.PaymentStatus paymentStatus,
             String description
     ) {
-        if (amount == null || amount.isNaN() || amount.isInfinite()) {
+        if (amount == null) {
             throw new IllegalArgumentException("Invalid amount");
         }
         BigDecimal value = Money.of(amount);
@@ -104,9 +104,9 @@ public class BalanceChangeHistoryService {
         BalanceChangeHistory history = balanceChangeHistoryRepository.save(BalanceChangeHistory.builder()
                 .user(lockedUser)
                 .admin(admin) // null for system-generated entries
-                .amount(value.doubleValue())
-                .previousBalance(previousBalance.doubleValue())
-                .newBalance(newBalance.doubleValue())
+                .amount(value)
+                .previousBalance(previousBalance)
+                .newBalance(newBalance)
                 .changeType(changeType)
                 .paymentStatus(paymentStatus)
                 .description(description)
@@ -174,22 +174,20 @@ public class BalanceChangeHistoryService {
         return balanceChangeHistoryRepository.countPaidChanges();
     }
 
-    public Double getUnpaidAmountsSum() {
-        return balanceChangeHistoryRepository.sumUnpaidAmounts() != null ?
-               balanceChangeHistoryRepository.sumUnpaidAmounts() : 0.0;
+    public BigDecimal getUnpaidAmountsSum() {
+        return Money.of(balanceChangeHistoryRepository.sumUnpaidAmounts());
     }
 
-    public Double getPaidAmountsSum() {
-        return balanceChangeHistoryRepository.sumPaidAmounts() != null ?
-               balanceChangeHistoryRepository.sumPaidAmounts() : 0.0;
+    public BigDecimal getPaidAmountsSum() {
+        return Money.of(balanceChangeHistoryRepository.sumPaidAmounts());
     }
 
     /**
      * Get balance changes aggregated by month for the current year
      * Returns a list of cumulative balance changes for each month
      */
-    public List<Double> getBalanceChangesByMonth() {
-        List<Double> result = new ArrayList<>();
+    public List<BigDecimal> getBalanceChangesByMonth() {
+        List<BigDecimal> result = new ArrayList<>();
         LocalDate now = LocalDate.now();
         int year = now.getYear();
 
@@ -200,14 +198,13 @@ public class BalanceChangeHistoryService {
             Date startDate = Date.from(startOfMonth.atStartOfDay(ZoneId.systemDefault()).toInstant());
             Date endDate = Date.from(endOfMonth.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant());
 
-            Double monthlyChange = balanceChangeHistoryRepository.sumBalanceChangesByDateRange(startDate, endDate);
-            result.add(monthlyChange != null ? monthlyChange : 0.0);
+            result.add(Money.of(balanceChangeHistoryRepository.sumBalanceChangesByDateRange(startDate, endDate)));
         }
 
         // Make it cumulative
-        double cumulative = 0.0;
+        BigDecimal cumulative = Money.ZERO;
         for (int i = 0; i < result.size(); i++) {
-            cumulative += result.get(i);
+            cumulative = cumulative.add(result.get(i));
             result.set(i, cumulative);
         }
 
@@ -218,8 +215,8 @@ public class BalanceChangeHistoryService {
      * Get balance changes aggregated by year
      * Returns a list of balance changes for each year
      */
-    public List<Double> getBalanceChangesByYear(int startYear, int endYear) {
-        List<Double> result = new ArrayList<>();
+    public List<BigDecimal> getBalanceChangesByYear(int startYear, int endYear) {
+        List<BigDecimal> result = new ArrayList<>();
 
         for (int year = startYear; year <= endYear; year++) {
             LocalDate startOfYear = LocalDate.of(year, 1, 1);
@@ -228,8 +225,7 @@ public class BalanceChangeHistoryService {
             Date startDate = Date.from(startOfYear.atStartOfDay(ZoneId.systemDefault()).toInstant());
             Date endDate = Date.from(endOfYear.atTime(23, 59, 59).atZone(ZoneId.systemDefault()).toInstant());
 
-            Double yearlyChange = balanceChangeHistoryRepository.sumBalanceChangesByDateRange(startDate, endDate);
-            result.add(yearlyChange != null ? yearlyChange : 0.0);
+            result.add(Money.of(balanceChangeHistoryRepository.sumBalanceChangesByDateRange(startDate, endDate)));
         }
 
         return result;

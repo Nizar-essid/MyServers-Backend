@@ -13,7 +13,7 @@ code and refuses to start if they do not.
 3. Deploy and start the application. Flyway then:
    - creates the `flyway_schema_history` table,
    - records the existing schema as version 1 (`BASELINE`) without running `V1__baseline.sql`,
-   - runs the later scripts (`V2__…`, `V3__…`) in order.
+   - runs the later scripts (`V2__…`, `V3__…`, `V4__…`) in order.
 4. Check the log for `Successfully applied N migrations` and that the application started.
 
 If Hibernate refuses to start because a column differs from the code (`Schema-validation: …`), the
@@ -27,6 +27,7 @@ site back, then send the error message to a developer so a migration can align t
 | V1 | Baseline: the schema of the deployed version, generated from its entities. Only run on an empty database. |
 | V2 | Enum columns become `VARCHAR` (MySQL `ENUM` columns had to be altered for every new value, which never happened, so new values failed with "Data truncated"); duplicate notification deliveries removed and a unique constraint added. |
 | V3 | Wallet ledger: table `wallet_entries`; `users.balance` becomes `DECIMAL(14,3)` (exact millimes, FLOAT values rounded); one `OPENING` entry per customer with their balance at that moment; the legacy `user_balances` mirror is set to the real balance. |
+| V4 | Prices, costs, the top-up history (`balance_change_history`), the `user_balances` mirror and discount percentages become `DECIMAL` (amounts `DECIMAL(14,3)`, percentages `DECIMAL(6,3)`); FLOAT values are rounded to 3 decimals (12.30000019 becomes 12.300). Discounts above 100 % are set to 100 %, which is how they always counted. |
 
 After V3, `GET /api/v1/users/admin/wallet/check` lists the accounts whose balance is not the sum of
 their entries. It must stay empty; anything listed means a balance was changed outside

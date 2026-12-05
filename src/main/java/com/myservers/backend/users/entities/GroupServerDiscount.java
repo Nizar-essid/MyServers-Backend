@@ -1,5 +1,6 @@
 package com.myservers.backend.users.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.servers.entities.Server;
 import jakarta.persistence.*;
@@ -28,8 +29,8 @@ public class GroupServerDiscount {
     @JoinColumn(name = "server_id", nullable = false)
     private Server server;
 
-    @Column(name = "discount_percentage", nullable = false)
-    private Double discountPercentage; // 0-100
+    @Column(name = "discount_percentage", nullable = false, precision = 6, scale = 3)
+    private BigDecimal discountPercentage;
 
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;

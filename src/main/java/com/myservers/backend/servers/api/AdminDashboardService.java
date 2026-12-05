@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.api;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Role;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.repositories.UserRepository;
@@ -30,6 +31,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import com.myservers.backend.users.services.Money;
 
 /**
  * Real figures for the admin dashboard (the legacy dashboard displayed Math.random() values).
@@ -49,25 +51,25 @@ public class AdminDashboardService {
     private final QuoteRequestRepository quoteRequestRepository;
     private final BalanceChangeHistoryRepository balanceChangeHistoryRepository;
 
-    public record Period(double revenue, double profit, long sales, long salesWithoutCost, double onDemandRevenue, long onDemandApproved) {
+    public record Period(BigDecimal revenue, BigDecimal profit, long sales, long salesWithoutCost, BigDecimal onDemandRevenue, long onDemandApproved) {
     }
 
-    public record DayPoint(String date, double revenue, long sales) {
+    public record DayPoint(String date, BigDecimal revenue, long sales) {
     }
 
-    public record ServerFigure(Long serverId, String name, double revenue, long sales) {
+    public record ServerFigure(Long serverId, String name, BigDecimal revenue, long sales) {
     }
 
     public record StockLine(Long serverId, String name, long available, boolean low) {
     }
 
-    public record RecentSale(Long purchaseId, String customer, String serverName, Integer durationMonths, double amount, Date date) {
+    public record RecentSale(Long purchaseId, String customer, String serverName, Integer durationMonths, BigDecimal amount, Date date) {
     }
 
-    public record Queues(long onDemandPending, long quotesPending, long unpaidTopUps, double unpaidTopUpsAmount, long reservationsPending) {
+    public record Queues(long onDemandPending, long quotesPending, long unpaidTopUps, BigDecimal unpaidTopUpsAmount, long reservationsPending) {
     }
 
-    public record Customers(long total, long active, long newInPeriod, double balancesTotal) {
+    public record Customers(long total, long active, long newInPeriod, BigDecimal balancesTotal) {
     }
 
     public record Dashboard(int days, Period current, Period previous, Customers customers, Queues queues,
@@ -106,59 +108,60 @@ public class AdminDashboardService {
     }
 
     private Period period(List<Subscription> sales, List<OnDemandRequest> onDemand) {
-        double revenue = 0;
-        double profit = 0;
+        BigDecimal revenue = Money.ZERO;
+        BigDecimal profit = Money.ZERO;
         long withoutCost = 0;
         for (Subscription s : sales) {
-            double paid = paid(s);
-            revenue += paid;
-            Float cost = s.getRelatedCode() != null ? s.getRelatedCode().getCost() : null;
+            BigDecimal paid = paid(s);
+            revenue = revenue.add(paid);
+            BigDecimal cost = s.getRelatedCode() != null ? s.getRelatedCode().getCost() : null;
             if (cost == null) {
                 withoutCost++;
             } else {
-                profit += paid - cost;
+                profit = profit.add(paid).subtract(cost);
             }
         }
-        double onDemandRevenue = onDemand.stream()
-                .mapToDouble(r -> r.getPriceAfterDiscount() != null ? r.getPriceAfterDiscount() : r.getPrice())
-                .sum();
-        return new Period(round(revenue), round(profit), sales.size(), withoutCost, round(onDemandRevenue), onDemand.size());
+        BigDecimal onDemandRevenue = onDemand.stream()
+                .map(r -> Money.of(r.getPriceAfterDiscount() != null ? r.getPriceAfterDiscount() : r.getPrice()))
+                .reduce(Money.ZERO, BigDecimal::add);
+        return new Period(revenue, profit, sales.size(), withoutCost, onDemandRevenue, onDemand.size());
     }
 
     private Customers customers(Date from) {
         List<User> customers = userRepository.findAll().stream().filter(u -> u.getRole() == Role.USER).toList();
         long active = customers.stream().filter(User::isState).count();
         long recent = customers.stream().filter(u -> u.getDate_creation() != null && !u.getDate_creation().before(from)).count();
-        double balances = customers.stream().map(User::getBalance).reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add).doubleValue();
-        return new Customers(customers.size(), active, recent, round(balances));
+        BigDecimal balances = customers.stream().map(u -> Money.of(u.getBalance())).reduce(Money.ZERO, BigDecimal::add);
+        return new Customers(customers.size(), active, recent, balances);
     }
 
     private Queues queues() {
-        Double unpaid = balanceChangeHistoryRepository.sumUnpaidAmounts();
+        BigDecimal unpaid = balanceChangeHistoryRepository.sumUnpaidAmounts();
         long quotesPending = quoteRequestRepository.findAll().stream().filter(q -> q.getStatus() == QuoteRequestStatus.PENDING).count();
         return new Queues(
                 onDemandRequestRepository.countByStatus(RequestStatus.PENDING),
                 quotesPending,
                 balanceChangeHistoryRepository.countUnpaidChanges(),
-                unpaid != null ? round(unpaid) : 0.0,
+                Money.of(unpaid),
                 subscriptionRepository.findByState(SubscrptionState.INPROCESS).size());
     }
 
     private List<DayPoint> salesByDay(List<Subscription> sales, LocalDate today, int span) {
-        Map<LocalDate, double[]> byDay = new LinkedHashMap<>();
+        Map<LocalDate, BigDecimal> revenue = new LinkedHashMap<>();
+        Map<LocalDate, Long> count = new LinkedHashMap<>();
         for (int i = span - 1; i >= 0; i--) {
-            byDay.put(today.minusDays(i), new double[2]);
+            revenue.put(today.minusDays(i), Money.ZERO);
+            count.put(today.minusDays(i), 0L);
         }
         for (Subscription s : sales) {
             LocalDate day = s.getDateLatestUpdate().toInstant().atZone(ZONE).toLocalDate();
-            double[] bucket = byDay.get(day);
-            if (bucket != null) {
-                bucket[0] += paid(s);
-                bucket[1]++;
+            if (revenue.containsKey(day)) {
+                revenue.merge(day, paid(s), BigDecimal::add);
+                count.merge(day, 1L, Long::sum);
             }
         }
         List<DayPoint> points = new ArrayList<>();
-        byDay.forEach((day, bucket) -> points.add(new DayPoint(day.toString(), round(bucket[0]), (long) bucket[1])));
+        revenue.forEach((day, amount) -> points.add(new DayPoint(day.toString(), amount, count.get(day))));
         return points;
     }
 
@@ -169,9 +172,10 @@ public class AdminDashboardService {
         return byServer.values().stream()
                 .map(list -> {
                     Server server = list.get(0).getRelatedCode().getOriginServer();
-                    return new ServerFigure(server.getId(), server.getName_serv(), round(list.stream().mapToDouble(this::paid).sum()), list.size());
+                    BigDecimal revenue = list.stream().map(this::paid).reduce(Money.ZERO, BigDecimal::add);
+                    return new ServerFigure(server.getId(), server.getName_serv(), revenue, list.size());
                 })
-                .sorted(Comparator.comparingDouble(ServerFigure::revenue).reversed())
+                .sorted(Comparator.comparing(ServerFigure::revenue).reversed())
                 .limit(5)
                 .toList();
     }
@@ -202,23 +206,20 @@ public class AdminDashboardService {
                         s.getPurchaser() != null ? s.getPurchaser().getEmail() : null,
                         s.getRelatedCode() != null && s.getRelatedCode().getOriginServer() != null ? s.getRelatedCode().getOriginServer().getName_serv() : null,
                         s.getRelatedCode() != null ? s.getRelatedCode().getSubscriptionDuration() : null,
-                        round(paid(s)),
+                        paid(s),
                         s.getDateLatestUpdate()))
                 .toList();
     }
 
-    private double paid(Subscription s) {
+    /** What the customer paid: the discounted price when there was a discount, else the code's price. */
+    private BigDecimal paid(Subscription s) {
         if (s.getPriceAfterDiscount() != null) {
-            return s.getPriceAfterDiscount();
+            return Money.of(s.getPriceAfterDiscount());
         }
-        return s.getRelatedCode() != null && s.getRelatedCode().getPrice() != null ? s.getRelatedCode().getPrice() : 0.0;
+        return Money.of(s.getRelatedCode() != null ? s.getRelatedCode().getPrice() : null);
     }
 
     private static Date toDate(LocalDate day) {
         return Date.from(day.atStartOfDay(ZONE).toInstant());
-    }
-
-    private static double round(double value) {
-        return Math.round(value * 100.0) / 100.0;
     }
 }

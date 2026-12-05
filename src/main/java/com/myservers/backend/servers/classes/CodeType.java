@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.classes;
 
+import java.math.BigDecimal;
 import com.myservers.backend.servers.entities.SubscrptionState;
 import lombok.*;
 
@@ -14,9 +15,9 @@ import java.util.List;
 @Builder
 public class CodeType {
     private Integer duration;
-    private Float price;
-    private Float originalPrice;
-    private Float discountPercentage;
+    private BigDecimal price;
+    private BigDecimal originalPrice;
+    private BigDecimal discountPercentage;
     private String server_name;
    AllServersResponse server;
     private String code_value;

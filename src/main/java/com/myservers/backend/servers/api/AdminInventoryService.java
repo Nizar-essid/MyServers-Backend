@@ -32,6 +32,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import com.myservers.backend.users.services.Money;
+import java.math.BigDecimal;
 
 /**
  * Code inventory for administrators: stock per price point, code lists, bulk import with duplicate
@@ -67,7 +69,7 @@ public class AdminInventoryService {
     public List<InventoryDtos.InventoryServer> servers() {
         Map<Long, List<CodeStockRow>> stock = codeRepository.stockSummary().stream()
                 .collect(Collectors.groupingBy(CodeStockRow::serverId));
-        Map<Long, Map<String, double[]>> costs = availableCostRanges();
+        Map<Long, Map<String, BigDecimal[]>> costs = availableCostRanges();
         return serverRepository.findByState(true).stream()
                 .map(server -> toInventoryServer(server, stock.getOrDefault(server.getId(), List.of()),
                         costs.getOrDefault(server.getId(), Map.of())))
@@ -90,8 +92,8 @@ public class AdminInventoryService {
                             code.getId(),
                             code.getState() != null ? code.getState().name() : null,
                             code.getSubscriptionDuration(),
-                            code.getPrice() != null ? code.getPrice().doubleValue() : null,
-                            code.getCost() != null ? code.getCost().doubleValue() : null,
+                            code.getPrice(),
+                            code.getCost(),
                             code.getDateCreation(),
                             code.getLastest_Update(),
                             code.getPurchasedOn(),
@@ -134,8 +136,8 @@ public class AdminInventoryService {
             throw new InventoryException(HttpStatus.BAD_REQUEST, "TOO_MANY_CODES", "At most " + MAX_IMPORT + " codes per import");
         }
         int duration = requireDuration(request.durationMonths());
-        float price = requirePrice(request.price());
-        Float cost = optionalCost(request.cost());
+        BigDecimal price = requirePrice(request.price());
+        BigDecimal cost = optionalCost(request.cost());
 
         Set<String> existing = new HashSet<>();
         for (Code code : codeRepository.findByOriginServer_Id(serverId)) {
@@ -197,7 +199,6 @@ public class AdminInventoryService {
      * Moves every AVAILABLE code of one price point to a new duration, price and cost (a null cost keeps
      * each code's own cost), in one transaction. Reserved and sold codes keep the price point their
      * purchase was made at.
-     * Prices are matched in Java, because comparing FLOAT columns in SQL misses values such as 12.3.
      */
     @Transactional
     public InventoryDtos.GroupUpdateResult updateGroup(Long serverId, InventoryDtos.GroupUpdateRequest request) {
@@ -206,9 +207,9 @@ public class AdminInventoryService {
             throw invalid("The group to change is missing");
         }
         int duration = requireDuration(request.durationMonths());
-        float price = requirePrice(request.price());
-        Float cost = optionalCost(request.cost());
-        float fromPrice = request.fromPrice().floatValue();
+        BigDecimal price = requirePrice(request.price());
+        BigDecimal cost = optionalCost(request.cost());
+        BigDecimal fromPrice = Money.of(request.fromPrice());
         int fromDuration = request.fromDurationMonths();
 
         Admin admin = jwtService.getAdmin();
@@ -218,7 +219,7 @@ public class AdminInventoryService {
         long sold = 0;
         for (Code code : codeRepository.findByOriginServer_Id(serverId)) {
             if (code.getSubscriptionDuration() == null || code.getSubscriptionDuration() != fromDuration
-                    || code.getPrice() == null || Float.compare(code.getPrice(), fromPrice) != 0) {
+                    || code.getPrice() == null || code.getPrice().compareTo(fromPrice) != 0) {
                 continue;
             }
             if (code.getState() == CodeState.AVAILABLE) {
@@ -255,7 +256,7 @@ public class AdminInventoryService {
     // Helpers
     // ------------------------------------------------------------------------------------------
 
-    private InventoryDtos.InventoryServer toInventoryServer(Server server, List<CodeStockRow> rows, Map<String, double[]> costs) {
+    private InventoryDtos.InventoryServer toInventoryServer(Server server, List<CodeStockRow> rows, Map<String, BigDecimal[]> costs) {
         boolean onDemand = server.getServerType() == ServerType.ONDEMAND;
         List<InventoryDtos.StockGroup> groups = onDemand ? null : stockGroups(rows, costs);
         long available = groups == null ? 0 : groups.stream().mapToLong(InventoryDtos.StockGroup::available).sum();
@@ -276,7 +277,7 @@ public class AdminInventoryService {
                 groups);
     }
 
-    private static List<InventoryDtos.StockGroup> stockGroups(List<CodeStockRow> rows, Map<String, double[]> costs) {
+    private static List<InventoryDtos.StockGroup> stockGroups(List<CodeStockRow> rows, Map<String, BigDecimal[]> costs) {
         Map<String, long[]> counts = new LinkedHashMap<>();
         Map<String, CodeStockRow> keys = new LinkedHashMap<>();
         for (CodeStockRow row : rows) {
@@ -297,31 +298,31 @@ public class AdminInventoryService {
         return keys.entrySet().stream()
                 .map(entry -> {
                     long[] c = counts.get(entry.getKey());
-                    double[] range = costs.get(entry.getKey());
-                    return new InventoryDtos.StockGroup(entry.getValue().durationMonths(), entry.getValue().price(),
+                    BigDecimal[] range = costs.get(entry.getKey());
+                    return new InventoryDtos.StockGroup(entry.getValue().durationMonths(), Money.of(entry.getValue().price()),
                             c[0], c[1], c[2], range != null ? range[0] : null, range != null ? range[1] : null);
                 })
                 .sorted(Comparator.comparingInt(InventoryDtos.StockGroup::durationMonths)
-                        .thenComparingDouble(InventoryDtos.StockGroup::price))
+                        .thenComparing(InventoryDtos.StockGroup::price))
                 .toList();
     }
 
     /** Cost range of the AVAILABLE codes of each price point, per server. */
-    private Map<Long, Map<String, double[]>> availableCostRanges() {
-        Map<Long, Map<String, double[]>> result = new HashMap<>();
+    private Map<Long, Map<String, BigDecimal[]>> availableCostRanges() {
+        Map<Long, Map<String, BigDecimal[]>> result = new HashMap<>();
         for (Object[] row : codeRepository.availableCostRanges()) {
             if (row[0] == null || row[1] == null || row[2] == null || row[3] == null || row[4] == null) {
                 continue;
             }
             result.computeIfAbsent((Long) row[0], k -> new HashMap<>())
-                    .put(groupKey((Integer) row[1], (Float) row[2]),
-                            new double[]{((Number) row[3]).doubleValue(), ((Number) row[4]).doubleValue()});
+                    .put(groupKey((Integer) row[1], (Number) row[2]),
+                            new BigDecimal[]{Money.of((Number) row[3]), Money.of((Number) row[4])});
         }
         return result;
     }
 
-    private static String groupKey(Integer duration, Float price) {
-        return duration + "|" + Float.floatToIntBits(price);
+    private static String groupKey(Integer duration, Number price) {
+        return duration + "|" + Money.of(price).toPlainString();
     }
 
     private Server requireServer(Long serverId) {
@@ -347,21 +348,23 @@ public class AdminInventoryService {
         return months;
     }
 
-    private static float requirePrice(Double price) {
-        if (price == null || price <= 0 || price > 1_000_000) {
+    private static final BigDecimal MAX_AMOUNT = BigDecimal.valueOf(1_000_000);
+
+    private static BigDecimal requirePrice(BigDecimal price) {
+        if (price == null || price.signum() <= 0 || price.compareTo(MAX_AMOUNT) > 0) {
             throw invalid("The price must be greater than 0");
         }
-        return price.floatValue();
+        return Money.of(price);
     }
 
-    private static Float optionalCost(Double cost) {
+    private static BigDecimal optionalCost(BigDecimal cost) {
         if (cost == null) {
             return null;
         }
-        if (cost < 0 || cost > 1_000_000) {
+        if (cost.signum() < 0 || cost.compareTo(MAX_AMOUNT) > 0) {
             throw invalid("The cost cannot be negative");
         }
-        return cost.floatValue();
+        return Money.of(cost);
     }
 
     private static InventoryException invalid(String message) {

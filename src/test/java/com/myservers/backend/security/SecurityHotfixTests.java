@@ -279,7 +279,7 @@ class SecurityHotfixTests {
         for (SubscrptionState state : List.of(SubscrptionState.INPROCESS, SubscrptionState.COMPLETED)) {
             Code code = codeRepository.save(Code.builder().code_value("secret-" + state).dateCreation(new Date())
                     .state(state == SubscrptionState.COMPLETED ? CodeState.PURCHASED : CodeState.REQUESTED)
-                    .subscriptionDuration(12).price(10f).originServer(server).build());
+                    .subscriptionDuration(12).price(new java.math.BigDecimal("10")).originServer(server).build());
             subscriptionRepository.save(Subscription.builder().date_creation(new Date()).dateLatestUpdate(new Date())
                     .state(state).relatedCode(code).purchaser(customer).verificationCode("v-" + UUID.randomUUID()).build());
         }

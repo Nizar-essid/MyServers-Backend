@@ -71,7 +71,7 @@ public class UserService {
                 balanceChangeHistoryService.createBalanceChange(
                     user,
                     null, // No specific admin for system-generated entries
-                    balances.doubleValue(),
+                    balances,
                     com.myservers.backend.users.entities.BalanceChangeHistory.ChangeType.ADD,
                     com.myservers.backend.users.entities.BalanceChangeHistory.PaymentStatus.PAID,
                     "Initial balance setup"
@@ -134,8 +134,18 @@ public class UserService {
         return userRepository.updatePasswordById(passwordEncoder.encode(password), id);
     }
 
-    public int updateBalance( float balance,Integer id){
-        return userRepository.updateBalanceById( balance, id);
+    /**
+     * Sets a customer's balance from the users screen. It used to be a direct UPDATE of users.balance,
+     * outside the wallet ledger; it is now a balance change like any other (history and ledger entry).
+     */
+    public void updateBalance(User user, java.math.BigDecimal balance, com.myservers.backend.security.auth.entities.Admin admin) {
+        balanceChangeHistoryService.createBalanceChange(
+                user,
+                admin,
+                balance,
+                com.myservers.backend.users.entities.BalanceChangeHistory.ChangeType.SET,
+                com.myservers.backend.users.entities.BalanceChangeHistory.PaymentStatus.PAID,
+                null);
     }
 
     public int updatePhoneNumber(Integer telephone,Integer id){
@@ -344,8 +354,8 @@ public List<Integer> getCumulativeUserCountByMonth() {
             LocalDate endOfMonth = LocalDate.of(year, month, YearMonth.of(year, month).lengthOfMonth());
             Date endDate = Date.from(endOfMonth.atStartOfDay(ZoneId.systemDefault()).toInstant());
 
-            double totalBalance = userRepository.getCumulativeBalanceBeforeOrIn(endDate);
-            result.add(totalBalance);
+            java.math.BigDecimal totalBalance = userRepository.getCumulativeBalanceBeforeOrIn(endDate);
+            result.add(totalBalance != null ? totalBalance.doubleValue() : 0.0);
         }
 
         return result;
@@ -361,7 +371,7 @@ public List<Integer> getCumulativeUserCountByMonth() {
      * Returns a list of cumulative balance changes for each month
      */
     public List<Double> getBalanceChangesByMonth() {
-        return balanceChangeHistoryService.getBalanceChangesByMonth();
+        return balanceChangeHistoryService.getBalanceChangesByMonth().stream().map(java.math.BigDecimal::doubleValue).toList();
     }
 
     /**
@@ -369,7 +379,7 @@ public List<Integer> getCumulativeUserCountByMonth() {
      * Returns a list of balance changes for each year
      */
     public List<Double> getBalanceChangesByYear(int startYear, int endYear) {
-        return balanceChangeHistoryService.getBalanceChangesByYear(startYear, endYear);
+        return balanceChangeHistoryService.getBalanceChangesByYear(startYear, endYear).stream().map(java.math.BigDecimal::doubleValue).toList();
     }
 
     /**

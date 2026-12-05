@@ -107,7 +107,7 @@ class WalletLedgerTests {
     }
 
     private BalanceChangeHistory topUp(double amount, BalanceChangeHistory.PaymentStatus status, String note) {
-        return balanceChanges.createBalanceChange(customer, admin, amount, BalanceChangeHistory.ChangeType.ADD, status, note);
+        return balanceChanges.createBalanceChange(customer, admin, BigDecimal.valueOf(amount), BalanceChangeHistory.ChangeType.ADD, status, note);
     }
 
     @Test
@@ -115,7 +115,7 @@ class WalletLedgerTests {
         Server server = serverRepository.save(Server.builder().name_serv("Ledger " + UUID.randomUUID()).state(true).active(true)
                 .date_creation(new Date()).serverType(ServerType.CODE_BASED).build());
         codeRepository.save(Code.builder().code_value(EncryptionUtil.encrypt1("LEDGER-1", "0123456789abcdef")).dateCreation(new Date())
-                .state(CodeState.AVAILABLE).subscriptionDuration(12).price(12.3f).originServer(server).build());
+                .state(CodeState.AVAILABLE).subscriptionDuration(12).price(new java.math.BigDecimal("12.3")).originServer(server).build());
         topUp(50, BalanceChangeHistory.PaymentStatus.UNPAID, "Versement D17 attendu");
 
         mvc.perform(post("/api/v1/servers/basic/purchases").header(AUTH, customerToken).contentType(MediaType.APPLICATION_JSON)
@@ -170,11 +170,11 @@ class WalletLedgerTests {
     @Test
     void onDemandPaymentAndRefundAreRecorded_andOnlyApproveOrRejectIsAccepted() {
         Server server = serverRepository.save(Server.builder().name_serv("OnDemand " + UUID.randomUUID()).state(true).active(true)
-                .date_creation(new Date()).serverType(ServerType.ONDEMAND).price(15.5).build());
+                .date_creation(new Date()).serverType(ServerType.ONDEMAND).price(new java.math.BigDecimal("15.5")).build());
         topUp(40, BalanceChangeHistory.PaymentStatus.PAID, null);
 
         GeneralResponse created = onDemandRequests.createOnDemandRequest(customer, server.getId(), "AA:BB:CC:DD:EE:" + (10 + (int) (Math.random() * 89)),
-                "key", 12, null);
+                "key", 12);
         assertThat(created.getStatus()).isEqualTo(200L);
         assertThat(balance()).isEqualByComparingTo("24.5");
         OnDemandRequest request = onDemandRequestRepository.findAll().stream()

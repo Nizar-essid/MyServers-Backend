@@ -226,11 +226,13 @@ public class UserController {
     /////////////upadtePasswd_users///////////
     @PostMapping("/upadteBalance_users")
 
-    public GeneralResponse upadateBalance(@RequestBody Map<String, Object> requestBody){
+    public GeneralResponse upadateBalance(@RequestBody Map<String, Object> requestBody,
+                                          org.springframework.security.core.Authentication authentication){
         try{
 
             Integer idUser =(Integer) requestBody.get("id");
-            Float newBalance = ((Number) requestBody.get("balance")).floatValue();
+            java.math.BigDecimal newBalance = requestBody.get("balance") instanceof Number number
+                    ? com.myservers.backend.users.services.Money.of(number) : null;
             if(idUser==null  || newBalance==null){
                 return GeneralResponse.builder()
                         .status(401L)
@@ -245,18 +247,13 @@ public class UserController {
                         .result("user not found")
                         .build();
             }
-            int userUpdated = userService.updateBalance(newBalance,idUser);
-            if (userUpdated > 0) {
-                return GeneralResponse.builder()
-                        .status(200L)
-                        .result("user update successfully")
-                        .build();
-            } else {
-                return GeneralResponse.builder()
-                        .status(202L)
-                        .result("user update successfully")
-                        .build();
-            }
+            User admin = userService.getUserByEmail(authentication.getName());
+            userService.updateBalance(user, newBalance,
+                    admin instanceof com.myservers.backend.security.auth.entities.Admin a ? a : null);
+            return GeneralResponse.builder()
+                    .status(200L)
+                    .result("user update successfully")
+                    .build();
 
 
         } catch (Exception e) {

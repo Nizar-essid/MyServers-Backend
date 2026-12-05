@@ -47,19 +47,29 @@ class ExistingDatabaseMigrationTests {
                         "INSERT INTO notifications (id, title, content, type, display_type, target_type, created_at, expires_at) VALUES " +
                                 "(1, 'Welcome', 'Hello', 'SYSTEM_ANNOUNCEMENT', 'DROPDOWN_NOTIFICATION', 'ALL_USERS', NOW(), DATE_ADD(NOW(), INTERVAL 5 DAY))",
                         "INSERT INTO notification_recipients (notification_id, user_id, is_read, received_at, read_at) VALUES " +
-                                "(1, 1, 1, NOW(), NOW()), (1, 1, 0, NOW(), NULL), (1, 2, 0, NOW(), NULL)");
+                                "(1, 1, 1, NOW(), NOW()), (1, 1, 0, NOW(), NULL), (1, 2, 0, NOW(), NULL)",
+                        // Prices, costs, a top-up and discounts stored as FLOAT.
+                        "INSERT INTO servers (id, name_serv, state, active, price, server_type, date_creation) VALUES " +
+                                "(1, 'Codes', 1, 1, NULL, 'CODE_BASED', NOW()), (2, 'On demand', 1, 1, 15.5, 'ONDEMAND', NOW())",
+                        "INSERT INTO code (id, code_value, price, cost, subscription_duration, state, origin_server_id, date_creation) VALUES " +
+                                "(1, 'x', 12.3, 7.1, 12, 'AVAILABLE', 1, NOW()), (2, 'y', 12.3, NULL, 12, 'AVAILABLE', 1, NOW())",
+                        "INSERT INTO balance_change_history (user_id, amount, previous_balance, new_balance, change_type, payment_status, is_active, change_date) " +
+                                "VALUES (2, 0.1, 0, 0.1, 'ADD', 'PAID', 1, NOW())",
+                        "INSERT INTO user_groups (id, name, discount_percentage, is_active, date_creation) VALUES " +
+                                "(1, 'Resellers', 12.5, 1, NOW()), (2, 'Typo', 150, 1, NOW())");
         DATABASE.register(registry);
     }
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private NotificationRepository notificationRepository;
     @Autowired private com.myservers.backend.users.services.WalletService walletService;
+    @Autowired private com.myservers.backend.servers.repositories.CodeRepository codeRepository;
 
     @Test
     void existingDatabaseIsBaselinedThenMigrated() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class);
-        assertThat(versions).startsWith("1", "2", "3");
+        assertThat(versions).startsWith("1", "2", "3", "4");
         assertThat(jdbc.queryForObject("SELECT type FROM flyway_schema_history WHERE version = '1'", String.class))
                 .isEqualTo("BASELINE");
     }
@@ -82,6 +92,24 @@ class ExistingDatabaseMigrationTests {
         assertThat(jdbc.queryForObject("SELECT amount FROM wallet_entries WHERE user_id = 1", java.math.BigDecimal.class))
                 .isEqualByComparingTo("12.3");
         assertThat(walletService.mismatches()).isEmpty();
+    }
+
+    @Test
+    void pricesCostsAndDiscountsBecomeExact() {
+        assertThat(jdbc.queryForList("SELECT DISTINCT DATA_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() " +
+                "AND COLUMN_NAME IN ('price', 'cost', 'amount', 'price_after_discount', 'discount_percentage', 'total_spent')", String.class))
+                .containsExactly("decimal");
+        assertThat(jdbc.queryForObject("SELECT price FROM code WHERE id = 1", java.math.BigDecimal.class)).isEqualByComparingTo("12.300");
+        assertThat(jdbc.queryForObject("SELECT cost FROM code WHERE id = 1", java.math.BigDecimal.class)).isEqualByComparingTo("7.100");
+        assertThat(jdbc.queryForObject("SELECT cost FROM code WHERE id = 2", java.math.BigDecimal.class)).isNull();
+        assertThat(jdbc.queryForObject("SELECT price FROM servers WHERE id = 2", java.math.BigDecimal.class)).isEqualByComparingTo("15.5");
+        assertThat(jdbc.queryForObject("SELECT amount FROM balance_change_history WHERE user_id = 2", java.math.BigDecimal.class)).isEqualByComparingTo("0.1");
+        assertThat(jdbc.queryForList("SELECT discount_percentage FROM user_groups ORDER BY id", java.math.BigDecimal.class))
+                .usingElementComparator(java.math.BigDecimal::compareTo).containsExactly(new java.math.BigDecimal("12.5"), new java.math.BigDecimal("100"));
+        // The FLOAT price now matches itself in a query (the stock lookup of a purchase).
+        assertThat(codeRepository.findByOriginServer_IdAndSubscriptionDurationAndPriceAndStateOrderByDateCreationAsc(
+                1L, 12, new java.math.BigDecimal("12.3"), com.myservers.backend.servers.entities.CodeState.AVAILABLE, org.springframework.data.domain.PageRequest.of(0, 5)))
+                .hasSize(2);
     }
 
     @Test

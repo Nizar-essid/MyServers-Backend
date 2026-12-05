@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.classes;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.servers.entities.CodeState;
 import com.myservers.backend.servers.entities.Server;
@@ -22,6 +23,6 @@ public class CodeResponse {
     private Date valid_until;
     private CodeState state;
     private Integer duration;
-    private Float price;
-    private Float cost;
+    private BigDecimal price;
+    private BigDecimal cost;
 }

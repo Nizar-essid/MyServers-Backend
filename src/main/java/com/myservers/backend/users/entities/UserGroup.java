@@ -1,5 +1,6 @@
 package com.myservers.backend.users.entities;
 
+import java.math.BigDecimal;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.security.auth.entities.User;
@@ -28,8 +29,8 @@ public class UserGroup {
     @Column(name = "description")
     private String description;
 
-    @Column(name = "discount_percentage")
-    private Double discountPercentage;
+    @Column(name = "discount_percentage", precision = 6, scale = 3)
+    private BigDecimal discountPercentage;
 
     @Column(name = "is_active", nullable = false)
     private Boolean isActive = true;

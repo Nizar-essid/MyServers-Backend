@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.classes;
 
+import java.math.BigDecimal;
 import lombok.*;
 
 import java.util.Date;
@@ -13,6 +14,6 @@ public class CodeDetails{
 private Integer id;
     private String value;
     private float subscription_duration;
-    private float price;
-    private Float cost;
+    private BigDecimal price;
+    private BigDecimal cost;
 }

@@ -136,7 +136,7 @@ public class SubscriptionService {
         Map<YearMonth, Double> purchasedSumPerMonth = subscriptions.stream()
                 .collect(Collectors.groupingBy(
                         subscription -> YearMonth.from(subscription.getDateLatestUpdate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate()),
-                        Collectors.summingDouble(subscription -> subscription.getRelatedCode().getPrice().floatValue())
+                        Collectors.summingDouble(subscription -> subscription.getRelatedCode().getPrice().doubleValue())
                 ));
 
         // Ensure all months are included (Jan to Dec of the current year)
@@ -181,7 +181,7 @@ public class SubscriptionService {
         Map<Year, Double> subscriptionsCountsPerYear = subscriptions.stream()
                 .collect(Collectors.groupingBy(
                         object -> Year.from(object.getDateLatestUpdate().toInstant().atZone(ZoneId.systemDefault()).toLocalDate()),
-                        Collectors.summingDouble(subscription -> subscription.getRelatedCode().getPrice().floatValue())
+                        Collectors.summingDouble(subscription -> subscription.getRelatedCode().getPrice().doubleValue())
                 ));
 
         // Ensure all years are included in the result (from startYear to endYear)

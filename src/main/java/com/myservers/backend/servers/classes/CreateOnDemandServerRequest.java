@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.classes;
 
+import java.math.BigDecimal;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import lombok.*;
 
@@ -17,7 +18,7 @@ public class CreateOnDemandServerRequest {
     public String description;
 
     @JsonProperty("price")
-    public Double price;
+    public BigDecimal price;
 
     @JsonProperty("duration_months")
     public Integer duration_months;

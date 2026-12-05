@@ -37,6 +37,8 @@ import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.*;
 import java.util.HashSet;
+import com.myservers.backend.users.services.Money;
+import java.math.BigDecimal;
 
 
 @RestController
@@ -182,7 +184,7 @@ public class ServersController {
         }
         long server_id = serverIdValue.longValue();
         Integer duration = durationValue.intValue();
-        Float price = priceValue.floatValue();
+        BigDecimal price = Money.of(priceValue);
 
         Server server = serversService.getServer(server_id).orElseThrow(
                 () -> new ApiRequestException("Server does not exist", HttpStatus.NOT_FOUND)
@@ -197,26 +199,13 @@ public class ServersController {
         );
 
         // Compute discount server-side as MAX among: default group discount and per-server discounts
-        Double priceAfterDiscountComputed = null;
-        Double discountPercentageComputed = null;
-        try {
-            double base = code.getPrice() != null ? code.getPrice().doubleValue() : (price != null ? price.doubleValue() : 0.0);
-            double maxDiscount = 0.0;
-
-            var perServerEff = discountsService.computeEffectiveDiscount(user.getId(), server.getId());
-            if (perServerEff.isPresent() && perServerEff.get() > 0) {
-                maxDiscount = Math.max(maxDiscount, perServerEff.get());
-            }
-            var defaultGroup = discountsService.computeDefaultGroupDiscount(user.getId());
-            if (defaultGroup.isPresent() && defaultGroup.get() > 0) {
-                maxDiscount = Math.max(maxDiscount, defaultGroup.get());
-            }
-            if (maxDiscount > 0) {
-                priceAfterDiscountComputed = Math.round(base * (1 - maxDiscount / 100.0) * 100.0) / 100.0;
-                discountPercentageComputed = maxDiscount;
-            }
-        } catch (Exception e) {
-            // Ignore discount computation errors, proceed without discount
+        BigDecimal priceAfterDiscountComputed = null;
+        BigDecimal discountPercentageComputed = null;
+        BigDecimal maxDiscount = discountsService.bestDiscount(user.getId(), server.getId());
+        if (maxDiscount.signum() > 0) {
+            BigDecimal base = code.getPrice() != null ? code.getPrice() : Money.of(price);
+            priceAfterDiscountComputed = Money.discounted(base, maxDiscount);
+            discountPercentageComputed = maxDiscount;
         }
 
         Subscription s = Subscription.builder()
@@ -335,7 +324,7 @@ return GeneralResponse.builder()
                     .trueFalse(true)
                     .singleData(
                             CodeType.builder().server_name(subscription.getRelatedCode().getOriginServer().getName_serv())
-                                            .price(subscription.getPriceAfterDiscount() != null ? subscription.getPriceAfterDiscount().floatValue() : subscription.getRelatedCode().getPrice())
+                                            .price(subscription.getPriceAfterDiscount() != null ? subscription.getPriceAfterDiscount() : subscription.getRelatedCode().getPrice())
                                                     .duration(subscription.getRelatedCode().getSubscriptionDuration())
                                                             .build())
                     .build();
@@ -375,7 +364,7 @@ return GeneralResponse.builder()
             var subscription=this.subscriptionService.getSubscription(verificationCode, Long.valueOf(user.getId()))
                     .orElseThrow(()-> new ApiRequestException("invalid Code", HttpStatus.NOT_ACCEPTABLE));
 
-            double payable;
+            BigDecimal payable;
             try {
                 // Atomic: refuses completed purchases (no more double charge), locks the buyer's balance,
                 // and rolls everything back on failure.
@@ -478,9 +467,9 @@ return GeneralResponse.builder()
             subscriptions.forEach(s -> {
                 CodeType codetype = null;
                 try {
-                    Float finalPrice = s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount().floatValue() : s.getRelatedCode().getPrice();
-                    Float originalPrice = s.getRelatedCode().getPrice();
-                    Float discountPercentage = s.getDiscountPercentage() != null ? s.getDiscountPercentage().floatValue() : null;
+                    BigDecimal finalPrice = s.getPriceAfterDiscount() != null ? s.getPriceAfterDiscount() : s.getRelatedCode().getPrice();
+                    BigDecimal originalPrice = s.getRelatedCode().getPrice();
+                    BigDecimal discountPercentage = s.getDiscountPercentage();
 
                     codetype = CodeType.builder()
                             // Only a paid purchase reveals its code (pending and cancelled ones used to leak it).
@@ -620,13 +609,8 @@ return GeneralResponse.builder()
             String deviceKey = (String) requestBody.get("deviceKey");
             Integer durationMonths = (Integer) requestBody.get("durationMonths");
 
-            // Extract priceAfterDiscount from request (optional)
-            Float priceAfterDiscount = null;
-            if (requestBody.containsKey("priceAfterDiscount") && requestBody.get("priceAfterDiscount") != null) {
-                priceAfterDiscount = Float.valueOf(requestBody.get("priceAfterDiscount").toString());
-            }
-
-            GeneralResponse response = onDemandRequestService.createOnDemandRequest(user, serverId, macAddress, deviceKey, durationMonths, priceAfterDiscount);
+            // The price is computed server-side; a priceAfterDiscount sent by old clients is ignored.
+            GeneralResponse response = onDemandRequestService.createOnDemandRequest(user, serverId, macAddress, deviceKey, durationMonths);
 
             // Notify admins about new on-demand request
             if (response != null && (response.getStatus() == 200L || response.getStatus() == 200)) {

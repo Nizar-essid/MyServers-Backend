@@ -1,5 +1,6 @@
 package com.myservers.backend.users.api;
 
+import java.math.BigDecimal;
 import java.util.Date;
 import java.util.List;
 
@@ -16,12 +17,12 @@ public final class GroupDtos {
      * @param serverAccess members may see and buy servers (unless a server blocks the group)
      * @param shopAccess   members may see the shop (unless a product blocks the group)
      */
-    public record GroupSummary(Long id, String name, String description, Double discountPercentage, boolean active,
+    public record GroupSummary(Long id, String name, String description, BigDecimal discountPercentage, boolean active,
                                long members, boolean serverAccess, boolean shopAccess, Date createdAt) {
     }
 
     /** Create or update. {@code active} null keeps the current state (true on create). */
-    public record GroupInput(String name, String description, Double discountPercentage, Boolean active) {
+    public record GroupInput(String name, String description, BigDecimal discountPercentage, Boolean active) {
     }
 
     /** Area access; a null field is left unchanged. */

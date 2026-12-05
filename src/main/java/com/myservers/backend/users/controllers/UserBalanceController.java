@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Optional;
 import java.util.Map;
+import java.math.BigDecimal;
 
 @RestController
 @RequestMapping("/api/v1/users/balances")
@@ -109,10 +110,10 @@ public class UserBalanceController {
     }
 
     @PostMapping("/add/{userId}")
-    public ResponseEntity<?> addBalance(@PathVariable Long userId, @RequestBody Map<String, Double> request) {
+    public ResponseEntity<?> addBalance(@PathVariable Long userId, @RequestBody Map<String, BigDecimal> request) {
         try {
-            Double amount = request.get("amount");
-            if (amount == null || amount <= 0) {
+            BigDecimal amount = request.get("amount");
+            if (amount == null || amount.signum() <= 0) {
                 return ResponseEntity.badRequest().body(Map.of(
                     "status", 400,
                     "message", "Invalid amount. Amount must be greater than 0."
@@ -134,10 +135,10 @@ public class UserBalanceController {
     }
 
     @PostMapping("/deduct/{userId}")
-    public ResponseEntity<?> deductBalance(@PathVariable Long userId, @RequestBody Map<String, Double> request) {
+    public ResponseEntity<?> deductBalance(@PathVariable Long userId, @RequestBody Map<String, BigDecimal> request) {
         try {
-            Double amount = request.get("amount");
-            if (amount == null || amount <= 0) {
+            BigDecimal amount = request.get("amount");
+            if (amount == null || amount.signum() <= 0) {
                 return ResponseEntity.badRequest().body(Map.of(
                     "status", 400,
                     "message", "Invalid amount. Amount must be greater than 0."
@@ -159,10 +160,10 @@ public class UserBalanceController {
     }
 
     @PutMapping("/update/{userId}")
-    public ResponseEntity<?> updateBalance(@PathVariable Long userId, @RequestBody Map<String, Double> request) {
+    public ResponseEntity<?> updateBalance(@PathVariable Long userId, @RequestBody Map<String, BigDecimal> request) {
         try {
-            Double newBalance = request.get("balance");
-            if (newBalance == null || newBalance < 0) {
+            BigDecimal newBalance = request.get("balance");
+            if (newBalance == null || newBalance.signum() < 0) {
                 return ResponseEntity.badRequest().body(Map.of(
                     "status", 400,
                     "message", "Invalid balance. Balance must be greater than or equal to 0."
@@ -184,10 +185,10 @@ public class UserBalanceController {
     }
 
     @GetMapping("/check-balance/{userId}")
-    public ResponseEntity<?> checkBalance(@PathVariable Long userId, @RequestParam Double amount) {
+    public ResponseEntity<?> checkBalance(@PathVariable Long userId, @RequestParam BigDecimal amount) {
         try {
             boolean hasSufficientBalance = userBalanceService.hasSufficientBalance(userId, amount);
-            Double currentBalance = userBalanceService.getCurrentBalance(userId);
+            BigDecimal currentBalance = userBalanceService.getCurrentBalance(userId);
 
             return ResponseEntity.ok().body(Map.of(
                 "status", 200,

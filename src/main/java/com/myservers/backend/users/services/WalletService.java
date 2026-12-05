@@ -58,7 +58,8 @@ public class WalletService {
 
         /** A top-up (positive addition) or an adjustment (balance set, or reduced). */
         public static Movement balanceChange(BalanceChangeHistory change) {
-            boolean topUp = change.getChangeType() == BalanceChangeHistory.ChangeType.ADD && change.getAmount() > 0;
+            boolean topUp = change.getChangeType() == BalanceChangeHistory.ChangeType.ADD
+                    && change.getAmount() != null && change.getAmount().signum() > 0;
             return new Movement(topUp ? Kind.TOP_UP : Kind.ADJUSTMENT, Reference.BALANCE_CHANGE, change.getId(),
                     change.getDescription(), change.getAdmin());
         }
@@ -149,16 +150,15 @@ public class WalletService {
     private void mirror(User lockedUser, BigDecimal change, Kind kind) {
         UserBalance mirror = userBalanceRepository.findByUser(lockedUser).orElseGet(() -> UserBalance.builder()
                 .user(lockedUser)
-                .balance(0.0)
-                .totalDeposited(0.0)
-                .totalSpent(0.0)
+                .balance(Money.ZERO)
+                .totalDeposited(Money.ZERO)
+                .totalSpent(Money.ZERO)
                 .isActive(true)
                 .build());
-        double amount = change.doubleValue();
-        mirror.setBalance(lockedUser.getBalance().doubleValue());
+        mirror.setBalance(lockedUser.getBalance());
         switch (kind) {
-            case TOP_UP, CANCELLATION -> mirror.setTotalDeposited(Math.max(0.0, nullToZero(mirror.getTotalDeposited()) + amount));
-            case PURCHASE, ON_DEMAND, REFUND -> mirror.setTotalSpent(Math.max(0.0, nullToZero(mirror.getTotalSpent()) - amount));
+            case TOP_UP, CANCELLATION -> mirror.setTotalDeposited(Money.of(mirror.getTotalDeposited()).add(change).max(Money.ZERO));
+            case PURCHASE, ON_DEMAND, REFUND -> mirror.setTotalSpent(Money.of(mirror.getTotalSpent()).subtract(change).max(Money.ZERO));
             default -> {
             }
         }
@@ -174,10 +174,6 @@ public class WalletService {
 
     private static String truncate(String text) {
         return text == null || text.length() <= 500 ? text : text.substring(0, 500);
-    }
-
-    private static double nullToZero(Double value) {
-        return value == null ? 0.0 : value;
     }
 
     public static class InsufficientBalanceException extends RuntimeException {

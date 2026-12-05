@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.api;
 
+import java.math.BigDecimal;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.Date;
@@ -15,7 +16,7 @@ public final class CustomerDtos {
     }
 
     /** One price/duration option of a code-based server. */
-    public record Offer(int durationMonths, double price, Double discountedPrice, Double discountPercentage, long inStock) {
+    public record Offer(int durationMonths, BigDecimal price, BigDecimal discountedPrice, BigDecimal discountPercentage, long inStock) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -29,14 +30,14 @@ public final class CustomerDtos {
             Long categoryId,
             String categoryName,
             /* on-demand servers */
-            Double price,
-            Double discountedPrice,
+            BigDecimal price,
+            BigDecimal discountedPrice,
             Integer durationMonths,
             /* code-based servers */
             List<Offer> offers) {
     }
 
-    public record Catalog(Double discountPercentage, List<CatalogServer> servers) {
+    public record Catalog(BigDecimal discountPercentage, List<CatalogServer> servers) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -47,17 +48,17 @@ public final class CustomerDtos {
             String serverName,
             String serverLogo,
             Integer durationMonths,
-            double price,
-            Double originalPrice,
-            Double discountPercentage,
+            BigDecimal price,
+            BigDecimal originalPrice,
+            BigDecimal discountPercentage,
             Date createdAt,
             Date updatedAt) {
     }
 
-    public record CheckoutRequest(Long serverId, Integer durationMonths, Double price) {
+    public record CheckoutRequest(Long serverId, Integer durationMonths, BigDecimal price) {
     }
 
-    public record CheckoutResult(Long purchaseId, double amountPaid, double balance) {
+    public record CheckoutResult(Long purchaseId, BigDecimal amountPaid, BigDecimal balance) {
     }
 
     public record RevealedCode(Long purchaseId, String code) {

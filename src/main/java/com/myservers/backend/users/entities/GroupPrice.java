@@ -1,5 +1,6 @@
 package com.myservers.backend.users.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.servers.entities.Server;
 import com.myservers.backend.security.auth.entities.Admin;
 import jakarta.persistence.*;
@@ -28,8 +29,8 @@ public class GroupPrice {
     @JoinColumn(name = "server_id", nullable = false)
     private Server server;
 
-    @Column(name = "price", nullable = false)
-    private Double price;
+    @Column(name = "price", nullable = false, precision = 14, scale = 3)
+    private BigDecimal price;
 
     @Column(name = "duration_days", nullable = false)
     private Integer durationDays;

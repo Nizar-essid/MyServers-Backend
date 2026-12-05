@@ -16,6 +16,8 @@ import org.springframework.web.bind.annotation.*;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
+import com.myservers.backend.users.services.Money;
+import java.math.BigDecimal;
 
 @RestController
 @RequestMapping("/api/v1/balance-history")
@@ -144,7 +146,7 @@ public class BalanceChangeHistoryController {
                 ));
             }
 
-            Double amount = ((Number) request.get("amount")).doubleValue();
+            BigDecimal amount = request.get("amount") instanceof Number number ? Money.of(number) : null;
             String changeTypeStr = (String) request.get("changeType");
             String paymentStatusStr = (String) request.get("paymentStatus");
             String description = (String) request.get("description");
@@ -257,8 +259,8 @@ public class BalanceChangeHistoryController {
         try {
             Long unpaidCount = balanceChangeHistoryService.getUnpaidChangesCount();
             Long paidCount = balanceChangeHistoryService.getPaidChangesCount();
-            Double unpaidAmount = balanceChangeHistoryService.getUnpaidAmountsSum();
-            Double paidAmount = balanceChangeHistoryService.getPaidAmountsSum();
+            BigDecimal unpaidAmount = balanceChangeHistoryService.getUnpaidAmountsSum();
+            BigDecimal paidAmount = balanceChangeHistoryService.getPaidAmountsSum();
 
             return ResponseEntity.ok(Map.of(
                 "status", 200,

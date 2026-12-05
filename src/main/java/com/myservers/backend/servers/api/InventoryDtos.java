@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.api;
 
+import java.math.BigDecimal;
 import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.util.Date;
@@ -17,8 +18,8 @@ public final class InventoryDtos {
 
     /** Stock of one price point of a server: AVAILABLE, reserved (REQUESTED) and sold (PURCHASED) codes. */
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record StockGroup(int durationMonths, double price, long available, long reserved, long sold,
-                             Double costMin, Double costMax) {
+    public record StockGroup(int durationMonths, BigDecimal price, long available, long reserved, long sold,
+                             BigDecimal costMin, BigDecimal costMax) {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -33,7 +34,7 @@ public final class InventoryDtos {
             String categoryName,
             Date createdAt,
             /* on-demand servers */
-            Double price,
+            BigDecimal price,
             Integer durationMonths,
             /* code-based servers */
             long available,
@@ -42,7 +43,7 @@ public final class InventoryDtos {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record InventoryCode(Long id, String state, Integer durationMonths, Double price, Double cost,
+    public record InventoryCode(Long id, String state, Integer durationMonths, BigDecimal price, BigDecimal cost,
                                 Date createdAt, Date updatedAt, Date purchasedOn,
                                 Long purchaseId, String customerEmail) {
     }
@@ -51,7 +52,7 @@ public final class InventoryDtos {
     }
 
     /** Bulk import: the same price point for every code; one code per entry. */
-    public record ImportRequest(Integer durationMonths, Double price, Double cost, List<String> codes) {
+    public record ImportRequest(Integer durationMonths, BigDecimal price, BigDecimal cost, List<String> codes) {
     }
 
     /**
@@ -66,8 +67,8 @@ public final class InventoryDtos {
      * Changes the price point of every AVAILABLE code of a group (reserved and sold codes keep theirs).
      * A null {@code cost} keeps each code's cost.
      */
-    public record GroupUpdateRequest(Integer fromDurationMonths, Double fromPrice,
-                                     Integer durationMonths, Double price, Double cost) {
+    public record GroupUpdateRequest(Integer fromDurationMonths, BigDecimal fromPrice,
+                                     Integer durationMonths, BigDecimal price, BigDecimal cost) {
     }
 
     public record GroupUpdateResult(int updated, long untouchedReserved, long untouchedSold) {

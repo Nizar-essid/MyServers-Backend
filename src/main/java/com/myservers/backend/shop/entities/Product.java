@@ -1,5 +1,6 @@
 package com.myservers.backend.shop.entities;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.servers.entities.Category;
 import jakarta.persistence.*;
@@ -29,8 +30,8 @@ public class Product {
     @Column(columnDefinition = "TEXT")
     private String description;
 
-    @Column(nullable = false)
-    private Double price;
+    @Column(nullable = false, precision = 14, scale = 3)
+    private BigDecimal price;
 
     @Column(nullable = false)
     private String image;

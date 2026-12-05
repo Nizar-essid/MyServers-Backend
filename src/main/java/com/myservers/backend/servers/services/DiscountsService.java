@@ -1,5 +1,6 @@
 package com.myservers.backend.servers.services;
 
+import java.math.BigDecimal;
 import com.myservers.backend.security.auth.entities.Admin;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.repositories.UserRepository;
@@ -21,6 +22,7 @@ import org.springframework.stereotype.Service;
 
 import java.util.*;
 import java.util.stream.Collectors;
+import com.myservers.backend.users.services.Money;
 
 @Service
 public class DiscountsService {
@@ -48,7 +50,7 @@ public class DiscountsService {
     @AllArgsConstructor
     public static class UserDiscountDTO {
         private Integer userId;
-        private Double discountPercentage;
+        private BigDecimal discountPercentage;
     }
 
     @Data
@@ -57,7 +59,7 @@ public class DiscountsService {
     @AllArgsConstructor
     public static class GroupDiscountDTO {
         private Long groupId;
-        private Double discountPercentage;
+        private BigDecimal discountPercentage;
     }
 
     public Optional<Server> getServer(Long serverId) {
@@ -91,10 +93,8 @@ public class DiscountsService {
                 .build();
     }
 
-    public void setUserServerDiscount(Admin admin, Long serverId, Integer userId, Double discountPercentage) {
-        if (discountPercentage == null || discountPercentage < 0 || discountPercentage > 100) {
-            throw new IllegalArgumentException("Invalid discount percentage");
-        }
+    public void setUserServerDiscount(Admin admin, Long serverId, Integer userId, BigDecimal discountPercentage) {
+        discountPercentage = validPercent(discountPercentage);
         Server server = serverRepository.findById(serverId)
                 .orElseThrow(() -> new RuntimeException("Server not found"));
         User user = userRepository.findById(userId)
@@ -135,10 +135,8 @@ public class DiscountsService {
                 });
     }
 
-    public void setGroupServerDiscount(Admin admin, Long serverId, Long groupId, Double discountPercentage) {
-        if (discountPercentage == null || discountPercentage < 0 || discountPercentage > 100) {
-            throw new IllegalArgumentException("Invalid discount percentage");
-        }
+    public void setGroupServerDiscount(Admin admin, Long serverId, Long groupId, BigDecimal discountPercentage) {
+        discountPercentage = validPercent(discountPercentage);
         Server server = serverRepository.findById(serverId)
                 .orElseThrow(() -> new RuntimeException("Server not found"));
         UserGroup group = userGroupRepository.findById(groupId)
@@ -179,20 +177,36 @@ public class DiscountsService {
                 });
     }
 
+    /**
+     * The best discount a customer has on a server, 0 to 100: their own or a group's discount on this
+     * server, or the highest group-wide discount. Zero when there is none or it cannot be computed.
+     * Every price (codes, on-demand servers, catalog) uses this one rule.
+     */
+    public BigDecimal bestDiscount(Integer userId, Long serverId) {
+        BigDecimal best = Money.ZERO;
+        try {
+            best = best.max(computeEffectiveDiscount(userId, serverId).orElse(Money.ZERO));
+            best = best.max(computeDefaultGroupDiscount(userId).orElse(Money.ZERO));
+        } catch (RuntimeException e) {
+            // An unknown user or server has no discount.
+        }
+        return best.min(BigDecimal.valueOf(100));
+    }
+
     // Compute effective per-server discount as MAX among user-level and any group-level server discounts
-    public Optional<Double> computeEffectiveDiscount(Integer userId, Long serverId) {
+    public Optional<BigDecimal> computeEffectiveDiscount(Integer userId, Long serverId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         Server server = serverRepository.findById(serverId)
                 .orElseThrow(() -> new RuntimeException("Server not found"));
 
-        Double userSpecific = userServerDiscountRepository.findByUserAndServerAndIsActiveTrue(user, server)
+        BigDecimal userSpecific = userServerDiscountRepository.findByUserAndServerAndIsActiveTrue(user, server)
                 .map(UserServerDiscount::getDiscountPercentage)
                 .orElse(null);
 
         // Get groups for user
         var groups = userGroupAssignmentRepository.findEffectiveGroupsForUser(user);
-        List<Double> groupDiscounts = new ArrayList<>();
+        List<BigDecimal> groupDiscounts = new ArrayList<>();
         if (groups != null) {
             for (UserGroup g : groups) {
                 groupServerDiscountRepository.findByUserGroupAndServerAndIsActiveTrue(g, server)
@@ -201,7 +215,7 @@ public class DiscountsService {
             }
         }
 
-        List<Double> values = new ArrayList<>();
+        List<BigDecimal> values = new ArrayList<>();
         if (userSpecific != null) values.add(userSpecific);
         if (groupDiscounts != null) values.addAll(groupDiscounts);
         if (values.isEmpty()) return Optional.empty();
@@ -209,16 +223,24 @@ public class DiscountsService {
     }
 
     // Compute default group discount for a user (MAX across all groups' general discountPercentage)
-    public Optional<Double> computeDefaultGroupDiscount(Integer userId) {
+    public Optional<BigDecimal> computeDefaultGroupDiscount(Integer userId) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new RuntimeException("User not found"));
         var groups = userGroupAssignmentRepository.findEffectiveGroupsForUser(user);
         if (groups == null || groups.isEmpty()) return Optional.empty();
-        List<Double> dps = new ArrayList<>();
+        List<BigDecimal> dps = new ArrayList<>();
         for (UserGroup g : groups) {
             if (g.getDiscountPercentage() != null) dps.add(g.getDiscountPercentage());
         }
         if (dps.isEmpty()) return Optional.empty();
         return Optional.of(Collections.max(dps));
+    }
+
+    /** A percentage between 0 and 100, rounded to 3 decimals. */
+    static BigDecimal validPercent(BigDecimal percent) {
+        if (percent == null || percent.signum() < 0 || percent.compareTo(BigDecimal.valueOf(100)) > 0) {
+            throw new IllegalArgumentException("Invalid discount percentage");
+        }
+        return Money.percent(percent);
     }
 }

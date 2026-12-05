@@ -152,7 +152,8 @@ class AdminGroupsTests {
         send(put(API + "/" + id + "/members"), "{\"userIds\":[" + customer.getId() + "]}").andExpect(status().isOk());
         assertThat(serverAccessService.hasServerAccess(customer)).isTrue();
         assertThat(shopAccessService.hasShopAccess(customer)).isTrue();
-        assertThat(discountsService.computeDefaultGroupDiscount(customer.getId())).contains(20.0);
+        assertThat(discountsService.computeDefaultGroupDiscount(customer.getId()))
+                .hasValueSatisfying(d -> assertThat(d).isEqualByComparingTo("20"));
 
         send(put(API + "/" + id), "{\"name\":\"" + name + "\",\"discountPercentage\":20,\"active\":false}").andExpect(status().isOk())
                 .andExpect(jsonPath("$.active").value(false));
@@ -169,7 +170,7 @@ class AdminGroupsTests {
         send(put(API + "/" + id + "/access"), "{\"servers\":true,\"shop\":true}").andExpect(status().isOk());
         send(put(API + "/" + id + "/members"), "{\"userIds\":[" + customer.getId() + "]}").andExpect(status().isOk());
         restrictionService.blockGroupForServer(server.getId(), id);
-        discountsService.setGroupServerDiscount(admin, server.getId(), id, 7.0);
+        discountsService.setGroupServerDiscount(admin, server.getId(), id, new java.math.BigDecimal("7"));
         Notification notification = notificationRepository.save(Notification.builder().title("t").content("c")
                 .type(NotificationType.values()[0]).displayType(NotificationDisplayType.DROPDOWN_NOTIFICATION)
                 .createdAt(new Date()).expiresAt(new Date(System.currentTimeMillis() + 86_400_000L))
