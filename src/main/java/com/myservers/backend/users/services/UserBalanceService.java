@@ -59,9 +59,9 @@ public class UserBalanceService {
         User user = walletService.lock(Math.toIntExact(userId));
         BigDecimal value = Money.of(amount);
         if (value.signum() > 0) {
-            walletService.credit(user, value, Movement.adjustment("Ajout (écran des soldes)"));
+            walletService.credit(user, value, Movement.adjustment(null));
         } else if (value.signum() < 0) {
-            walletService.debit(user, value.negate(), Movement.adjustment("Retrait (écran des soldes)"));
+            walletService.debit(user, value.negate(), Movement.adjustment(null));
         }
         return mirrorOf(user);
     }
@@ -76,7 +76,7 @@ public class UserBalanceService {
         if (walletService.balanceOf(user).compareTo(value) < 0) {
             throw new RuntimeException("Insufficient balance for user id: " + userId);
         }
-        walletService.debit(user, value, Movement.adjustment("Retrait (écran des soldes)"));
+        walletService.debit(user, value, Movement.adjustment(null));
         return mirrorOf(user);
     }
 
@@ -87,7 +87,7 @@ public class UserBalanceService {
         if (value.signum() < 0) {
             throw new IllegalArgumentException("The balance cannot be negative");
         }
-        walletService.setBalance(user, value, Movement.adjustment("Solde défini (écran des soldes)"));
+        walletService.setBalance(user, value, Movement.adjustment(null));
         return mirrorOf(user);
     }
 

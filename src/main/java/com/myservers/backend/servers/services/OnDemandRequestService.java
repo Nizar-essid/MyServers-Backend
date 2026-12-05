@@ -182,8 +182,9 @@ public class OnDemandRequestService {
                 BigDecimal refundAmount = Money.of(onDemandRequest.getPriceAfterDiscount() != null ?
                     onDemandRequest.getPriceAfterDiscount() : onDemandRequest.getPrice());
                 if (refundAmount.signum() > 0) {
+                    // The administrator's note, if any, tells the customer why.
                     walletService.credit(user, refundAmount, WalletService.Movement.onDemandRefund(
-                            onDemandRequest.getId(), "Demande refusée", admin));
+                            onDemandRequest.getId(), onDemandRequest.getAdminNotes(), admin));
                 }
 
                 return GeneralResponse.builder()
@@ -260,7 +261,7 @@ public class OnDemandRequestService {
                 request.getPriceAfterDiscount() : request.getPrice());
             if (refundAmount.signum() > 0) {
                 walletService.credit(walletService.lock(user.getId()), refundAmount, WalletService.Movement.onDemandRefund(
-                        request.getId(), "Annulée par le client : " + cancellationReason.trim(), null));
+                        request.getId(), cancellationReason.trim(), null));
             }
 
             // Mettre à jour la demande

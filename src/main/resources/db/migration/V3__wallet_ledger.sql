@@ -23,8 +23,8 @@ CREATE TABLE wallet_entries (
 ALTER TABLE users MODIFY balance DECIMAL(14, 3) NOT NULL;
 
 -- The balance of every customer when the ledger starts.
-INSERT INTO wallet_entries (user_id, amount, balance_after, kind, description, created_at)
-SELECT id, balance, balance, 'OPENING', 'Solde à l''ouverture du journal', CURRENT_TIMESTAMP(6)
+INSERT INTO wallet_entries (user_id, amount, balance_after, kind, created_at)
+SELECT id, balance, balance, 'OPENING', CURRENT_TIMESTAMP(6)
 FROM users
 WHERE dtype <> 'ADMIN' OR balance <> 0;
 

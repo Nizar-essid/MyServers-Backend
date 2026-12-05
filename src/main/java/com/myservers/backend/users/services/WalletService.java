@@ -38,7 +38,10 @@ public class WalletService {
     private final UserBalanceRepository userBalanceRepository;
     private final WalletEntryRepository entryRepository;
 
-    /** Why a balance changes and what it refers to. */
+    /**
+     * Why a balance changes and what it refers to. The description is free text from a person (an
+     * administrator's note, a customer's reason); the kind says the rest, in the reader's language.
+     */
     public record Movement(Kind kind, Reference reference, Long referenceId, String description, Admin admin) {
 
         public static Movement purchase(Long subscriptionId) {
