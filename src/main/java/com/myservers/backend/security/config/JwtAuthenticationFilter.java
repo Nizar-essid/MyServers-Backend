@@ -81,7 +81,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             if (SecurityContextHolder.getContext().getAuthentication() == null) {
                 UserDetails userDetails = userDetailsService.loadUserByUsername(claims.getSubject());
 
-                if (userDetails instanceof User user && user.getRole() == Role.USER && !user.isState()) {
+                if (userDetails instanceof User user && (user.getDeletedAt() != null || (user.getRole() == Role.USER && !user.isState()))) {
                     reject(response, HttpStatus.FORBIDDEN, "Account disabled");
                     return;
                 }

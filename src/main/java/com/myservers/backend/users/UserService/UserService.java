@@ -37,6 +37,9 @@ public class UserService {
 
     @Autowired
     private EmailService emailService;
+
+    @Autowired
+    private org.springframework.core.env.Environment env;
     public List<User> getAllUsers(){
         return userRepository.findByState(true);
     }
@@ -78,28 +81,7 @@ public class UserService {
                 );
             }
 
-            // Send HTML email to user with created password
-            try {
-                Context context = new Context();
-                context.setVariable("email", mail);
-                context.setVariable("password", passwd);
-                context.setVariable("name", "User"); // You might want to extract name from email or add name field
-                context.setVariable("subject", "Your Account Has Been Created");
-                context.setVariable("loginUrl", "https://your-app-url.com/login"); // Replace with actual login URL
-
-                // Set greeting based on time
-                java.time.LocalDateTime dateTime = java.time.LocalDateTime.now()
-                    .atZone(java.time.ZoneId.of("Europe/Paris")).toLocalDateTime();
-                if (dateTime.getHour() < 12) {
-                    context.setVariable("greetings", "Bonjour");
-                } else {
-                    context.setVariable("greetings", "Bonsoir");
-                }
-
-                emailService.sendHtmlEmail(mail, "Your Account Has Been Created", "user-account-creation-email", context);
-            } catch (Exception e) {
-                System.err.println("Error sending email to new user: " + e.getMessage());
-            }
+            sendAccountCreatedEmail(mail, firstname, passwd);
 
             return GeneralResponse.builder()
                     .status(200L)
@@ -114,8 +96,34 @@ public class UserService {
         }
     }
 
+    /**
+     * Welcome e-mail with the sign-in address and the password. The sign-in link used to be a placeholder
+     * (https://your-app-url.com/login); it is now this site's, next to the password-reset page.
+     */
+    public void sendAccountCreatedEmail(String mail, String firstname, String password) {
+        try {
+            Context context = new Context();
+            context.setVariable("email", mail);
+            context.setVariable("password", password);
+            context.setVariable("name", firstname == null || firstname.isBlank() ? "" : firstname);
+            context.setVariable("subject", "Your Account Has Been Created");
+            context.setVariable("loginUrl", env.getProperty("webApplication.password_reset_url", "").replace("resetPassword", "login"));
+            int hour = java.time.LocalTime.now(java.time.ZoneId.of("Africa/Tunis")).getHour();
+            context.setVariable("greetings", hour < 12 ? "Bonjour" : "Bonsoir");
+            emailService.sendHtmlEmail(mail, "Your Account Has Been Created", "user-account-creation-email", context);
+        } catch (Exception e) {
+            System.err.println("Error sending email to new user: " + e.getMessage());
+        }
+    }
+
+    /** A random password of 12 characters, for accounts created without one. */
+    public String newRandomPassword() {
+        return generateRandomPassword();
+    }
+
     public int deleteUser(int idUser){
-        return userRepository.updateStateById(false,idUser);
+        // Used to only disable the account (state = 0), exactly like the disable button.
+        return userRepository.markDeleted(idUser, new Date());
     }
 
     public int countAdmin(){
@@ -128,7 +136,8 @@ public class UserService {
 
 
     public int updateRoleUser(Role role, Integer idUser){
-        return userRepository.updateRoleById(role,idUser);
+        // Role and entity type change together (see UserRepository.setRoleAndType).
+        return userRepository.setRoleAndType(idUser, role.name(), role == Role.ADMIN ? "ADMIN" : "");
     }
     public int updatePasswd(String password, Integer id){
         return userRepository.updatePasswordById(passwordEncoder.encode(password), id);
@@ -389,7 +398,7 @@ public List<Integer> getCumulativeUserCountByMonth() {
     private String generateRandomPassword() {
         String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
         StringBuilder password = new StringBuilder();
-        java.util.Random random = new java.util.Random();
+        java.security.SecureRandom random = new java.security.SecureRandom(); // was java.util.Random: predictable passwords
 
         for (int i = 0; i < 12; i++) {
             password.append(chars.charAt(random.nextInt(chars.length())));

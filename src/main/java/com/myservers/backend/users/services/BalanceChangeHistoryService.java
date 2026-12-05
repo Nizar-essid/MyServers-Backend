@@ -117,10 +117,20 @@ public class BalanceChangeHistoryService {
         return history;
     }
 
+    /**
+     * Marks a top-up paid or unpaid. It used to accept CANCELLED too, which closed the top-up without
+     * taking the money back, and could turn a cancelled top-up back into a paid one without re-crediting it.
+     */
     public BalanceChangeHistory updatePaymentStatus(Long historyId, BalanceChangeHistory.PaymentStatus newStatus) {
         Optional<BalanceChangeHistory> historyOpt = balanceChangeHistoryRepository.findById(historyId);
         if (historyOpt.isPresent()) {
             BalanceChangeHistory history = historyOpt.get();
+            if (newStatus == null || newStatus == BalanceChangeHistory.PaymentStatus.CANCELLED) {
+                throw new IllegalArgumentException("Use the cancellation, which takes the amount back");
+            }
+            if (history.getPaymentStatus() == BalanceChangeHistory.PaymentStatus.CANCELLED) {
+                throw new IllegalStateException("This top-up is cancelled");
+            }
             history.setPaymentStatus(newStatus);
             return balanceChangeHistoryRepository.save(history);
         }
@@ -150,9 +160,12 @@ public class BalanceChangeHistoryService {
 
             // Revert the balance change on the authoritative balance, under a row lock
             User user = walletService.lock(history.getUser().getId());
-            BigDecimal revertedBalance = history.getChangeType() == BalanceChangeHistory.ChangeType.SET
-                    ? Money.of(history.getPreviousBalance())
-                    : walletService.balanceOf(user).subtract(Money.of(history.getAmount()));
+            // What the change added is taken back from the current balance. Cancelling a SET used to restore
+            // the balance from before it, which also refunded every purchase made since.
+            BigDecimal added = history.getChangeType() == BalanceChangeHistory.ChangeType.SET
+                    ? Money.of(history.getNewBalance()).subtract(Money.of(history.getPreviousBalance()))
+                    : Money.of(history.getAmount());
+            BigDecimal revertedBalance = walletService.balanceOf(user).subtract(added);
             // A negative result is allowed: it records a debt when an unpaid top-up was already spent.
             walletService.setBalance(user, revertedBalance, WalletService.Movement.balanceChangeCancelled(history, cancellationReason));
 

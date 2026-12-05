@@ -41,6 +41,9 @@ public class User implements UserDetails {
     private boolean state;
     private Date date_creation;
     private Date date_latest_update;
+    /** Set when an administrator deletes the account: kept for the history, never signs in again. */
+    @Column(name = "deleted_at")
+    private Date deletedAt;
     /** Sum of the account's wallet entries, in dinars with millimes; changed only by WalletService. */
     @Column(nullable = false, precision = 14, scale = 3)
     @Builder.Default

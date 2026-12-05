@@ -48,6 +48,9 @@ public class OnDemandRequestService {
     @Autowired
     private DiscountsService discountsService;
 
+    @Autowired
+    private org.springframework.context.ApplicationEventPublisher events;
+
     /**
      * Créer une nouvelle demande on-demand
      */
@@ -140,68 +143,19 @@ public class OnDemandRequestService {
     @Transactional
     public GeneralResponse processOnDemandRequest(Admin admin, ProcessOnDemandRequestRequest request) {
         try {
-            Optional<OnDemandRequest> requestOpt = onDemandRequestRepository.findByIdForUpdate(request.getRequestId());
-            if (requestOpt.isEmpty()) {
-                return GeneralResponse.builder()
-                        .status(404L)
-                        .result("Request not found")
-                        .trueFalse(false)
-                        .build();
-            }
-
-            OnDemandRequest onDemandRequest = requestOpt.get();
-
-            // Vérifier que la demande est en attente
-            if (onDemandRequest.getStatus() != RequestStatus.PENDING) {
-                return GeneralResponse.builder()
-                        .status(400L)
-                        .result("Request is not pending")
-                        .trueFalse(false)
-                        .build();
-            }
-
-            // Only approve or reject: any other status (CANCELLED, PENDING) used to be stored as is,
-            // which closed the request without refunding the customer.
-            if (request.getStatus() != RequestStatus.APPROVED && request.getStatus() != RequestStatus.REJECTED) {
-                return GeneralResponse.builder()
-                        .status(400L)
-                        .result("Status must be APPROVED or REJECTED")
-                        .trueFalse(false)
-                        .build();
-            }
-
-            // Mettre à jour le statut
-            onDemandRequest.setStatus(request.getStatus());
-            onDemandRequest.setProcessedDate(new Date());
-            onDemandRequest.setProcessedBy(admin);
-            onDemandRequest.setAdminNotes(request.getAdminNotes());
-
-            // Si rejetée, rembourser l'utilisateur
-            if (request.getStatus() == RequestStatus.REJECTED) {
-                User user = walletService.lock(onDemandRequest.getUser().getId());
-                BigDecimal refundAmount = Money.of(onDemandRequest.getPriceAfterDiscount() != null ?
-                    onDemandRequest.getPriceAfterDiscount() : onDemandRequest.getPrice());
-                if (refundAmount.signum() > 0) {
-                    // The administrator's note, if any, tells the customer why.
-                    walletService.credit(user, refundAmount, WalletService.Movement.onDemandRefund(
-                            onDemandRequest.getId(), onDemandRequest.getAdminNotes(), admin));
-                }
-
-                return GeneralResponse.builder()
-                        .status(200L)
-                        .result("Request rejected. Amount refunded: " + refundAmount + " DT")
-                        .trueFalse(true)
-                        .build();
-            }
-
-            onDemandRequestRepository.save(onDemandRequest);
-
+            OnDemandRequest decided = decide(admin, request.getRequestId(), request.getStatus(), request.getAdminNotes());
             return GeneralResponse.builder()
                     .status(200L)
-                    .result("Request approved successfully")
+                    .result(decided.getStatus() == RequestStatus.REJECTED ? "Request rejected and refunded" : "Request approved successfully")
                     .trueFalse(true)
                     .build();
-
+        } catch (com.myservers.backend.exceptions.ApiErrorException e) {
+            TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
+            return GeneralResponse.builder()
+                    .status(e.getStatus() == org.springframework.http.HttpStatus.NOT_FOUND ? 404L : 400L)
+                    .result(e.getMessage())
+                    .trueFalse(false)
+                    .build();
         } catch (Exception e) {
             TransactionAspectSupport.currentTransactionStatus().setRollbackOnly();
             return GeneralResponse.builder()
@@ -210,6 +164,47 @@ public class OnDemandRequestService {
                     .trueFalse(false)
                     .build();
         }
+    }
+
+    /**
+     * Approves or rejects a pending request; a rejection refunds what the customer paid. The customer is
+     * notified once the transaction commits. Shared by the legacy endpoint and API v2.
+     */
+    @Transactional
+    public OnDemandRequest decide(Admin admin, Long requestId, RequestStatus status, String notes) {
+        OnDemandRequest onDemandRequest = onDemandRequestRepository.findByIdForUpdate(requestId)
+                .orElseThrow(() -> com.myservers.backend.exceptions.ApiErrorException.notFound("REQUEST_NOT_FOUND", "Request not found"));
+        if (onDemandRequest.getStatus() != RequestStatus.PENDING) {
+            throw com.myservers.backend.exceptions.ApiErrorException.conflict("NOT_PENDING", "Request is not pending");
+        }
+        // Only approve or reject: any other status (CANCELLED, PENDING) used to be stored as is, which
+        // closed the request without refunding the customer.
+        if (status != RequestStatus.APPROVED && status != RequestStatus.REJECTED) {
+            throw com.myservers.backend.exceptions.ApiErrorException.badRequest("INVALID_STATUS", "Status must be APPROVED or REJECTED");
+        }
+        String note = notes == null || notes.isBlank() ? null : notes.trim();
+        if (note != null && note.length() > 500) {
+            throw com.myservers.backend.exceptions.ApiErrorException.badRequest("TOO_LONG", "The note is too long");
+        }
+        onDemandRequest.setStatus(status);
+        onDemandRequest.setProcessedDate(new Date());
+        onDemandRequest.setProcessedBy(admin);
+        onDemandRequest.setAdminNotes(note);
+
+        BigDecimal refunded = Money.ZERO;
+        if (status == RequestStatus.REJECTED) {
+            User user = walletService.lock(onDemandRequest.getUser().getId());
+            refunded = Money.of(onDemandRequest.getPriceAfterDiscount() != null
+                    ? onDemandRequest.getPriceAfterDiscount() : onDemandRequest.getPrice());
+            if (refunded.signum() > 0) {
+                // The administrator's note, if any, tells the customer why.
+                walletService.credit(user, refunded, WalletService.Movement.onDemandRefund(onDemandRequest.getId(), note, admin));
+            }
+        }
+        onDemandRequestRepository.save(onDemandRequest);
+        events.publishEvent(new OnDemandDecidedEvent(onDemandRequest.getId(), onDemandRequest.getUser().getId(),
+                onDemandRequest.getServer().getName_serv(), status == RequestStatus.APPROVED, refunded, note));
+        return onDemandRequest;
     }
 
     /**

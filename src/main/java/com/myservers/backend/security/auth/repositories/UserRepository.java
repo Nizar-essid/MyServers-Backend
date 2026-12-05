@@ -36,6 +36,36 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
    long countByRole(Role role);
 
+   /** Administrators who can still sign in (active and not deleted). */
+   @Query("select count(u) from User u where u.role = com.myservers.backend.security.auth.entities.Role.ADMIN and u.state = true and u.deletedAt is null")
+   long countActiveAdmins();
+
+   /** Accounts for the users screen: search on name, e-mail and phone; deleted accounts are left out. */
+   @Query("select u from User u where u.deletedAt is null " +
+          "and (:role is null or u.role = :role) " +
+          "and (:active is null or u.state = :active) " +
+          "and (:q is null or lower(u.email) like :q or lower(concat(coalesce(u.firstname, ''), ' ', coalesce(u.lastname, ''))) like :q " +
+          "     or lower(concat(coalesce(u.lastname, ''), ' ', coalesce(u.firstname, ''))) like :q or str(u.telephone) like :q)")
+   org.springframework.data.domain.Page<User> search(@Param("q") String q, @Param("role") Role role, @Param("active") Boolean active,
+                                                    org.springframework.data.domain.Pageable pageable);
+
+   boolean existsByEmailIgnoreCase(String email);
+
+   /** Deletes an account: disabled and marked, rows kept for the history. */
+   @Transactional
+   @Modifying(clearAutomatically = true, flushAutomatically = true)
+   @Query("update User u set u.state = false, u.deletedAt = :at where u.id = :id")
+   int markDeleted(@Param("id") Integer id, @Param("at") Date at);
+
+   /**
+    * Changes the role together with the entity type: a customer promoted with the role alone stayed a
+    * {@code User}, and every screen that needs the current {@code Admin} failed for them.
+    */
+   @Transactional
+   @Modifying(clearAutomatically = true, flushAutomatically = true)
+   @Query(value = "update users set role = :role, dtype = :dtype where id = :id", nativeQuery = true)
+   int setRoleAndType(@Param("id") Integer id, @Param("role") String role, @Param("dtype") String dtype);
+
 
    @Override
    Optional<User> findById(Integer integer);

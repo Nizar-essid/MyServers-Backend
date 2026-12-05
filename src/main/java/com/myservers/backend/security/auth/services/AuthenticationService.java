@@ -90,7 +90,7 @@ public class AuthenticationService {
         } catch (AuthenticationException e) {
             throw new ApiRequestException(INVALID_CREDENTIALS, HttpStatus.FORBIDDEN);
         }
-        if (user.getRole() == Role.USER && !user.isState()) {
+        if (user.getDeletedAt() != null || (user.getRole() == Role.USER && !user.isState())) {
             throw new ApiRequestException("Account disabled. Please contact support.", HttpStatus.FORBIDDEN);
         }
         attemptLimiter.reset("login:" + email);

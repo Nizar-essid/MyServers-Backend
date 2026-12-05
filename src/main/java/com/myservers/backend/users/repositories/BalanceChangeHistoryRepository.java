@@ -23,6 +23,15 @@ public interface BalanceChangeHistoryRepository extends JpaRepository<BalanceCha
     @Query("SELECT bch FROM BalanceChangeHistory bch WHERE bch.isActive = true ORDER BY bch.changeDate DESC")
     Page<BalanceChangeHistory> findAllActiveOrderByChangeDateDesc(Pageable pageable);
 
+    /** Top-ups for the administration, newest first; every filter is optional. */
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"user", "admin"})
+    @Query("SELECT bch FROM BalanceChangeHistory bch WHERE (:userId IS NULL OR bch.user.id = :userId) " +
+           "AND (:status IS NULL OR bch.paymentStatus = :status) " +
+           "AND (:q IS NULL OR LOWER(bch.user.email) LIKE :q OR LOWER(CONCAT(COALESCE(bch.user.firstname, ''), ' ', COALESCE(bch.user.lastname, ''))) LIKE :q) " +
+           "ORDER BY bch.changeDate DESC, bch.id DESC")
+    Page<BalanceChangeHistory> search(@Param("userId") Integer userId, @Param("status") BalanceChangeHistory.PaymentStatus status,
+                                      @Param("q") String q, Pageable pageable);
+
     @Query("SELECT bch FROM BalanceChangeHistory bch ORDER BY bch.changeDate DESC")
     Page<BalanceChangeHistory> findAllOrderByChangeDateDesc(Pageable pageable);
 

@@ -597,6 +597,11 @@ private Map<YearMonth, Double> ensureMonthsDouble(Map<YearMonth, Double> objects
         return ((currentYearRevenue - previousYearRevenue) / previousYearRevenue) * 100.0;
     }
 
+    /**
+     * One transaction: without it the purchase was marked cancelled, then releasing its code failed
+     * (the update needs a transaction), so the code stayed reserved and the customer was not notified.
+     */
+    @org.springframework.transaction.annotation.Transactional
     public GeneralResponse cancelSubscription(Integer purchaseId) {
 
 
