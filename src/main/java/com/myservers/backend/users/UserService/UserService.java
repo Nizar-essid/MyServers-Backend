@@ -8,9 +8,7 @@ import com.myservers.backend.security.config.JwtService;
 import com.myservers.backend.servers.entities.Subscription;
 import com.myservers.backend.servers.entities.SubscrptionState;
 import com.myservers.backend.users.classes.GeneralResponse;
-import com.myservers.backend.email.EmailService;
 import lombok.RequiredArgsConstructor;
-import org.thymeleaf.context.Context;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -36,10 +34,8 @@ public class UserService {
     private com.myservers.backend.users.services.BalanceChangeHistoryService balanceChangeHistoryService;
 
     @Autowired
-    private EmailService emailService;
+    private com.myservers.backend.security.passwords.PasswordLinks passwordLinks;
 
-    @Autowired
-    private org.springframework.core.env.Environment env;
     public List<User> getAllUsers(){
         return userRepository.findByState(true);
     }
@@ -47,9 +43,10 @@ public class UserService {
     public GeneralResponse addUser(String firstname,String lastname,String mail, String passwd, int phone, java.math.BigDecimal balances, Role roles, boolean mfaEnabled){
 
         try{
-            // Generate random password if not provided
+            // Without a password the account gets a random one nobody knows: the customer chooses theirs
+            // through the e-mailed link (passwords are never e-mailed).
             if (passwd == null || passwd.trim().isEmpty()) {
-                passwd = generateRandomPassword();
+                passwd = unusablePassword();
             }
 
             User user = User.builder()
@@ -81,7 +78,7 @@ public class UserService {
                 );
             }
 
-            sendAccountCreatedEmail(mail, firstname, passwd);
+            passwordLinks.issue(user, com.myservers.backend.security.passwords.PasswordLink.Purpose.SETUP);
 
             return GeneralResponse.builder()
                     .status(200L)
@@ -96,29 +93,11 @@ public class UserService {
         }
     }
 
-    /**
-     * Welcome e-mail with the sign-in address and the password. The sign-in link used to be a placeholder
-     * (https://your-app-url.com/login); it is now this site's, next to the password-reset page.
-     */
-    public void sendAccountCreatedEmail(String mail, String firstname, String password) {
-        try {
-            Context context = new Context();
-            context.setVariable("email", mail);
-            context.setVariable("password", password);
-            context.setVariable("name", firstname == null || firstname.isBlank() ? "" : firstname);
-            context.setVariable("subject", "Your Account Has Been Created");
-            context.setVariable("loginUrl", env.getProperty("webApplication.password_reset_url", "").replace("resetPassword", "login"));
-            int hour = java.time.LocalTime.now(java.time.ZoneId.of("Africa/Tunis")).getHour();
-            context.setVariable("greetings", hour < 12 ? "Bonjour" : "Bonsoir");
-            emailService.sendHtmlEmail(mail, "Your Account Has Been Created", "user-account-creation-email", context);
-        } catch (Exception e) {
-            System.err.println("Error sending email to new user: " + e.getMessage());
-        }
-    }
-
-    /** A random password of 12 characters, for accounts created without one. */
-    public String newRandomPassword() {
-        return generateRandomPassword();
+    /** A random password nobody knows, for accounts whose owner will choose theirs through a link. */
+    public static String unusablePassword() {
+        byte[] bytes = new byte[32];
+        new java.security.SecureRandom().nextBytes(bytes);
+        return java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
     }
 
     public int deleteUser(int idUser){
@@ -389,22 +368,6 @@ public List<Integer> getCumulativeUserCountByMonth() {
      */
     public List<Double> getBalanceChangesByYear(int startYear, int endYear) {
         return balanceChangeHistoryService.getBalanceChangesByYear(startYear, endYear).stream().map(java.math.BigDecimal::doubleValue).toList();
-    }
-
-    /**
-     * Generate a random password for new users
-     * @return randomly generated password
-     */
-    private String generateRandomPassword() {
-        String chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%^&*";
-        StringBuilder password = new StringBuilder();
-        java.security.SecureRandom random = new java.security.SecureRandom(); // was java.util.Random: predictable passwords
-
-        for (int i = 0; i < 12; i++) {
-            password.append(chars.charAt(random.nextInt(chars.length())));
-        }
-
-        return password.toString();
     }
 
     /**

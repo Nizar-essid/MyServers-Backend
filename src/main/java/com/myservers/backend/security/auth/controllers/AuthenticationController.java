@@ -3,8 +3,6 @@ package com.myservers.backend.security.auth.controllers;
 
 import com.myservers.backend.security.auth.dataTypes.AuthenticationRequest;
 import com.myservers.backend.security.auth.dataTypes.AuthenticationResponse;
-import com.myservers.backend.security.auth.dataTypes.ResetPasswordRequest;
-import com.myservers.backend.security.auth.dataTypes.ResetPasswordResponse;
 import com.myservers.backend.security.auth.dataTypes.VerificationRequest;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.services.AuthenticationService;
@@ -23,6 +21,10 @@ import org.springframework.web.bind.annotation.RestController;
  * <p>Removed in the security hotfix: {@code /register} (public, created an ADMIN account),
  * {@code /login}, {@code /login_admin} and {@code /login_mfa} (issued sessions without the
  * second factor). The frontend never used them.</p>
+ *
+ * <p>Password reset moved to {@code /api/v1/auth/password/**} (e-mailed one-time links,
+ * {@link com.myservers.backend.security.passwords.PasswordLinkController}); {@code /reset_password},
+ * {@code /changePassword} and {@code /verify_mfa_password_change} were removed with it.</p>
  */
 @RestController
 @RequestMapping("/api/v1/auth")
@@ -70,20 +72,5 @@ public class AuthenticationController {
     public ResponseEntity<?> disableMfa(@RequestBody VerificationRequest request) {
         User user = jwtService.getUser();
         return ResponseEntity.ok(service.disableMfa(user, request.getCode()));
-    }
-
-    @PostMapping("/reset_password")
-    public ResponseEntity<ResetPasswordResponse> resetPassword(@RequestBody ResetPasswordRequest request) {
-        return ResponseEntity.ok(service.resetPassword(request));
-    }
-
-    @PostMapping("/changePassword")
-    public ResponseEntity<ResetPasswordResponse> changePassword(@RequestBody ResetPasswordRequest request) {
-        return ResponseEntity.ok(service.changePassword(request));
-    }
-
-    @PostMapping("/verify_mfa_password_change")
-    public ResponseEntity<?> verifyMfaPasswordChange(@RequestBody VerificationRequest request) {
-        return ResponseEntity.ok(service.verifyMfaPasswordChange(request));
     }
 }

@@ -6,7 +6,10 @@ import com.myservers.backend.security.auth.entities.Role;
 import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.repositories.UserRepository;
 import com.myservers.backend.users.UserService.UserService;
+import com.myservers.backend.security.passwords.PasswordLink;
+import com.myservers.backend.security.passwords.PasswordLinks;
 import com.myservers.backend.users.api.UserDtos.Created;
+import com.myservers.backend.users.api.UserDtos.LinkSent;
 import com.myservers.backend.users.api.UserDtos.NewUser;
 import com.myservers.backend.users.api.UserDtos.PageOf;
 import com.myservers.backend.users.api.UserDtos.UserChange;
@@ -26,6 +29,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.Locale;
 import java.util.Objects;
@@ -50,10 +54,10 @@ public class AdminUsersService {
     private static final Pattern PHONE = Pattern.compile("^[2345789]\\d{7}$");
 
     private final UserRepository userRepository;
-    private final UserService userService;
     private final BalanceChangeHistoryService balanceChanges;
     private final PasswordEncoder passwordEncoder;
     private final com.myservers.backend.security.sessions.SignInSessionService sessions;
+    private final PasswordLinks passwordLinks;
 
     @Transactional(readOnly = true)
     public PageOf<UserRow> list(String query, String status, String role, int page, int size) {
@@ -82,8 +86,6 @@ public class AdminUsersService {
         if (userRepository.existsByEmailIgnoreCase(email)) {
             throw ApiErrorException.conflict("EMAIL_TAKEN", "An account already uses this e-mail address");
         }
-        boolean generated = input.password() == null || input.password().isBlank();
-        String password = generated ? userService.newRandomPassword() : requirePassword(input.password());
         Role role = input.role() == null || input.role().isBlank() ? Role.USER : parseRole(input.role());
         BigDecimal balance = input.balance() == null ? Money.ZERO : Money.of(input.balance());
         if (balance.signum() < 0 || balance.compareTo(MAX_BALANCE) > 0) {
@@ -96,7 +98,8 @@ public class AdminUsersService {
         account.setFirstname(firstname);
         account.setLastname(lastname);
         account.setEmail(email);
-        account.setPassword(passwordEncoder.encode(password));
+        // Nobody knows this password: the owner chooses theirs through the e-mailed link.
+        account.setPassword(passwordEncoder.encode(UserService.unusablePassword()));
         account.setTelephone(parsePhone(input.telephone()));
         account.setRole(role);
         account.setState(true);
@@ -108,9 +111,9 @@ public class AdminUsersService {
             balanceChanges.createBalanceChange(saved, currentAdmin(), balance, BalanceChangeHistory.ChangeType.ADD,
                     BalanceChangeHistory.PaymentStatus.PAID, null);
         }
-        userService.sendAccountCreatedEmail(email, firstname, password);
+        LocalDateTime linkExpiresAt = passwordLinks.issue(saved, PasswordLink.Purpose.SETUP);
         log.info("Account {} created by an administrator", saved.getId());
-        return new Created(row(find(saved.getId())), generated ? password : null);
+        return new Created(row(find(saved.getId())), linkExpiresAt);
     }
 
     @Transactional
@@ -175,6 +178,33 @@ public class AdminUsersService {
         user.setDate_latest_update(new Date());
         userRepository.save(user);
         sessions.revokeAll(user.getId(), null, com.myservers.backend.security.sessions.SignInSessionService.REASON_PASSWORD);
+    }
+
+    /** E-mails a new link to choose a password (lost welcome e-mail, forgotten password). */
+    @Transactional
+    public LinkSent sendPasswordLink(Integer id) {
+        User user = find(id);
+        if (user.getRole() == Role.USER && !user.isState()) {
+            throw ApiErrorException.conflict("ACCOUNT_DISABLED", "Enable the account first");
+        }
+        return new LinkSent(passwordLinks.issue(user, PasswordLink.Purpose.SETUP));
+    }
+
+    /**
+     * Turns two-factor authentication off, for an owner who lost their phone. They sign in with their
+     * password alone and can turn it on again from their settings.
+     */
+    @Transactional
+    public UserRow turnOffTwoFactor(Integer id) {
+        User user = find(id);
+        if (user.isMfaEnabled() || user.getSecret() != null) {
+            user.setMfaEnabled(false);
+            user.setSecret(null);
+            user.setDate_latest_update(new Date());
+            userRepository.save(user);
+            log.info("Two-factor authentication of account {} turned off by administrator {}", user.getId(), currentAdmin().getId());
+        }
+        return row(user);
     }
 
     @Transactional

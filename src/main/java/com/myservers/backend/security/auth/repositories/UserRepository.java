@@ -104,8 +104,6 @@ public interface UserRepository extends JpaRepository<User, Integer> {
 
 
 
-   Optional<User> findByPasswordResetToken(String passwordResetToken);
-
    List<User> findByRoleAndState(Role role, boolean state);
 
    @Query("SELECT COUNT(u) FROM User u WHERE u.role=com.myservers.backend.security.auth.entities.Role.USER and  u.date_creation <= :endDate")

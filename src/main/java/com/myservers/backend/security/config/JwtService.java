@@ -28,26 +28,24 @@ import java.util.function.Function;
  * Issues and validates JWTs.
  *
  * <p>Every token carries a {@code typ} claim. Only {@code access} tokens authenticate API
- * requests; password-reset tokens can no longer be replayed as session tokens.</p>
+ * requests. (Password links are not JWTs: see
+ * {@link com.myservers.backend.security.passwords.PasswordLinks}.)</p>
  */
 @Service
 public class JwtService {
 
     public static final String TYPE_CLAIM = "typ";
     public static final String TYPE_ACCESS = "access";
-    public static final String TYPE_PASSWORD_RESET = "pwd_reset";
     /** Id of the sign-in (sign_in_sessions) of a token issued by the session endpoints. */
     public static final String SESSION_CLAIM = "sid";
 
     private final UserRepository userRepository;
     private final SecretKey signingKey;
     private final Duration accessTokenTtl;
-    private final Duration passwordResetTtl;
 
     public JwtService(UserRepository userRepository,
                       @Value("${security.jwt.secret}") String base64Secret,
-                      @Value("${security.jwt.access-token-ttl:PT36H}") Duration accessTokenTtl,
-                      @Value("${security.jwt.password-reset-ttl:PT15M}") Duration passwordResetTtl) {
+                      @Value("${security.jwt.access-token-ttl:PT36H}") Duration accessTokenTtl) {
         this.userRepository = userRepository;
         byte[] keyBytes = Decoders.BASE64.decode(Objects.requireNonNull(base64Secret, "security.jwt.secret is required"));
         if (keyBytes.length < 32) {
@@ -55,7 +53,6 @@ public class JwtService {
         }
         this.signingKey = Keys.hmacShaKeyFor(keyBytes);
         this.accessTokenTtl = accessTokenTtl;
-        this.passwordResetTtl = passwordResetTtl;
     }
 
     public SecretKey getSigningKey() {
@@ -95,17 +92,6 @@ public class JwtService {
                 .compact();
     }
 
-    public String generatePasswordResetToken(User user) {
-        long now = System.currentTimeMillis();
-        return Jwts.builder()
-                .claim(TYPE_CLAIM, TYPE_PASSWORD_RESET)
-                .subject(user.getEmail())
-                .issuedAt(new Date(now))
-                .expiration(new Date(now + passwordResetTtl.toMillis()))
-                .signWith(signingKey, Jwts.SIG.HS256)
-                .compact();
-    }
-
     public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
         return claimsResolver.apply(extractAllClaims(token));
     }
@@ -123,20 +109,6 @@ public class JwtService {
         return TYPE_ACCESS.equals(claims.get(TYPE_CLAIM, String.class));
     }
 
-    /**
-     * Returns the subject of a valid, unexpired password-reset token, or {@code null}.
-     */
-    public String validatePasswordResetToken(String token) {
-        try {
-            Claims claims = extractAllClaims(token);
-            if (!TYPE_PASSWORD_RESET.equals(claims.get(TYPE_CLAIM, String.class))) {
-                return null;
-            }
-            return claims.getSubject();
-        } catch (JwtException | IllegalArgumentException e) {
-            return null;
-        }
-    }
 
     public boolean isTokenValid(String token, UserDetails userDetails) {
         Claims claims = extractAllClaims(token);

@@ -1,8 +1,8 @@
 package com.myservers.backend.users.api;
 
-import com.fasterxml.jackson.annotation.JsonInclude;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 
@@ -20,12 +20,16 @@ public final class UserDtos {
     }
 
     /** {@code password} may be empty: one is generated and returned once in {@link Created}. */
-    public record NewUser(String firstname, String lastname, String email, String password, String telephone,
-                          String role, BigDecimal balance) {
+    /** No password: the account owner chooses it through the e-mailed link. */
+    public record NewUser(String firstname, String lastname, String email, String telephone, String role,
+                          BigDecimal balance) {
     }
 
-    @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record Created(UserRow user, String generatedPassword) {
+    public record Created(UserRow user, LocalDateTime linkExpiresAt) {
+    }
+
+    /** A password link was e-mailed; it works until then. */
+    public record LinkSent(LocalDateTime expiresAt) {
     }
 
     /** Partial update: a null field is left unchanged. */

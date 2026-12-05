@@ -45,8 +45,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private static final List<String> PUBLIC_PREFIXES = List.of(
             "/api/v1/auth/login_mfa_",
             "/api/v1/auth/verify_mfa",
-            "/api/v1/auth/reset_password",
-            "/api/v1/auth/changePassword",
+            "/api/v1/auth/password/",
             // Cookie sessions: sign-in, refresh and sign-out never look at a bearer header.
             "/api/v1/auth/session/",
             "/api/v1/files/basic/open/",

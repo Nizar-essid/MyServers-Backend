@@ -53,12 +53,14 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
+@org.springframework.test.context.event.RecordApplicationEvents
 class AdminUsersApiTests {
 
     private static final String AUTH = "Authorization";
     private static final String PASSWORD = "Correct-Horse-9";
 
     @Autowired private MockMvc mvc;
+    @Autowired private org.springframework.test.context.event.ApplicationEvents events;
     @Autowired private AdminRepository adminRepository;
     @Autowired private UserRepository userRepository;
     @Autowired private JwtService jwtService;
@@ -122,17 +124,25 @@ class AdminUsersApiTests {
     }
 
     @Test
-    void creatingAnAccountRecordsItsStartingBalance_andAGeneratedPasswordIsReturnedOnce() throws Exception {
+    void creatingAnAccountRecordsItsStartingBalance_andEmailsALinkToChooseThePassword() throws Exception {
         String email = unique("new");
+        // A password in the request is ignored: only the owner chooses it, through the link.
         mvc.perform(post("/api/v1/users/admin/users").header(AUTH, adminToken).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"firstname\":\"Nour\",\"lastname\":\"T\",\"email\":\"" + email + "\",\"telephone\":\"22 123 456\",\"role\":\"USER\",\"balance\":12.5}"))
+                        .content("{\"firstname\":\"Nour\",\"lastname\":\"T\",\"email\":\"" + email + "\",\"telephone\":\"22 123 456\",\"role\":\"USER\",\"balance\":12.5,\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.user.email").value(email))
                 .andExpect(jsonPath("$.user.telephone").value("22123456"))
                 .andExpect(jsonPath("$.user.balance").value(12.5))
                 .andExpect(jsonPath("$.user.createdAt").value(notNullValue()))
-                .andExpect(jsonPath("$.generatedPassword").value(notNullValue()));
+                .andExpect(jsonPath("$.linkExpiresAt").value(notNullValue()))
+                .andExpect(jsonPath("$.generatedPassword").doesNotExist());
         User created = userRepository.findByEmail(email).orElseThrow();
+        assertThat(passwordEncoder.matches(PASSWORD, created.getPassword())).isFalse();
+        assertThat(events.stream(com.myservers.backend.security.passwords.PasswordLinkIssued.class)).singleElement()
+                .satisfies(e -> {
+                    assertThat(e.email()).isEqualTo(email);
+                    assertThat(e.purpose()).isEqualTo(com.myservers.backend.security.passwords.PasswordLink.Purpose.SETUP);
+                });
         assertThat(balanceChangeRepository.findByUserOrderByChangeDateDesc(created)).singleElement()
                 .satisfies(c -> assertThat(c.getAdmin().getId()).isEqualTo(admin.getId()));
         assertThat(walletService.mismatches()).noneMatch(m -> m.userId().equals(created.getId()));
@@ -141,14 +151,6 @@ class AdminUsersApiTests {
                         .content("{\"firstname\":\"Nour\",\"email\":\"" + email.toUpperCase() + "\",\"password\":\"" + PASSWORD + "\"}"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("EMAIL_TAKEN"));
-        mvc.perform(post("/api/v1/users/admin/users").header(AUTH, adminToken).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"firstname\":\"Nour\",\"email\":\"" + unique("x") + "\",\"password\":\"short\"}"))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("PASSWORD_TOO_SHORT"));
-        mvc.perform(post("/api/v1/users/admin/users").header(AUTH, adminToken).contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"firstname\":\"Nour\",\"email\":\"" + unique("y") + "\",\"password\":\"" + PASSWORD + "\"}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.generatedPassword").doesNotExist());
     }
 
     @Test

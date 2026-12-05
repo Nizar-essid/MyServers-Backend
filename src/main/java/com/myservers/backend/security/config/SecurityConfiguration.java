@@ -57,9 +57,9 @@ public class SecurityConfiguration {
           "/api/v1/auth/login_mfa_user",
           "/api/v1/auth/login_mfa_admin",
           "/api/v1/auth/verify_mfa",
-          "/api/v1/auth/reset_password",
-          "/api/v1/auth/changePassword",
-          "/api/v1/auth/verify_mfa_password_change",
+          "/api/v1/auth/password/forgot",
+          "/api/v1/auth/password/link",
+          "/api/v1/auth/password/set",
           "/api/v1/auth/session/**").permitAll()
         // Images are rendered through <img src>, which cannot send an Authorization header.
         .requestMatchers(HttpMethod.GET,

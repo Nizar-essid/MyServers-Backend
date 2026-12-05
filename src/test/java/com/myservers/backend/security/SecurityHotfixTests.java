@@ -187,8 +187,15 @@ class SecurityHotfixTests {
         mvc.perform(get("/api/v1/users/basic/get_user_details").header(AUTHORIZATION, "Bearer not-a-jwt"))
                 .andExpect(status().isUnauthorized());
 
-        String passwordResetToken = jwtService.generatePasswordResetToken(customer);
-        mvc.perform(get("/api/v1/users/basic/get_user_details").header(AUTHORIZATION, "Bearer " + passwordResetToken))
+        // Correctly signed, but not an access token (as the former password-reset tokens).
+        String otherType = io.jsonwebtoken.Jwts.builder()
+                .claim(JwtService.TYPE_CLAIM, "pwd_reset")
+                .subject(customer.getEmail())
+                .issuedAt(new Date())
+                .expiration(new Date(System.currentTimeMillis() + 60_000))
+                .signWith(jwtService.getSigningKey(), io.jsonwebtoken.Jwts.SIG.HS256)
+                .compact();
+        mvc.perform(get("/api/v1/users/basic/get_user_details").header(AUTHORIZATION, "Bearer " + otherType))
                 .andExpect(status().isUnauthorized());
     }
 
@@ -294,10 +301,9 @@ class SecurityHotfixTests {
     @Test
     void userEntitiesNeverExposeSecrets() throws Exception {
         customer.setSecret("TOTPSECRET");
-        customer.setPasswordResetToken("reset-token");
         userRepository.save(customer);
         String json = new tools.jackson.databind.ObjectMapper().writeValueAsString(userRepository.findById(customer.getId()).orElseThrow());
-        assertThat(json).doesNotContain("password").doesNotContain("TOTPSECRET").doesNotContain("reset-token");
+        assertThat(json).doesNotContain("password").doesNotContain("TOTPSECRET");
     }
 
     private static String credentials(String email, String password) {

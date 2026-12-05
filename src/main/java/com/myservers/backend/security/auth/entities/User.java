@@ -56,8 +56,6 @@ public class User implements UserDetails {
     private boolean mfaEnabled;
     @JsonIgnore // TOTP secret
     private String secret;
-    @JsonIgnore
-    private String passwordResetToken;
 
     @JsonIgnore
     @ManyToMany(fetch = FetchType.LAZY)

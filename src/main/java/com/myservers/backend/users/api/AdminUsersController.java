@@ -4,6 +4,7 @@ import com.myservers.backend.users.api.UserDtos.BalanceChangeRow;
 import com.myservers.backend.users.api.UserDtos.BalanceChangeTotals;
 import com.myservers.backend.users.api.UserDtos.Cancellation;
 import com.myservers.backend.users.api.UserDtos.Created;
+import com.myservers.backend.users.api.UserDtos.LinkSent;
 import com.myservers.backend.users.api.UserDtos.NewBalanceChange;
 import com.myservers.backend.users.api.UserDtos.NewUser;
 import com.myservers.backend.users.api.UserDtos.PageOf;
@@ -61,6 +62,17 @@ public class AdminUsersController {
     public ResponseEntity<Void> password(@PathVariable Integer id, @RequestBody PasswordChange change) {
         users.setPassword(id, change == null ? null : change.password());
         return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/users/{id}/password-link")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public LinkSent passwordLink(@PathVariable Integer id) {
+        return users.sendPasswordLink(id);
+    }
+
+    @DeleteMapping("/users/{id}/two-factor")
+    public UserRow turnOffTwoFactor(@PathVariable Integer id) {
+        return users.turnOffTwoFactor(id);
     }
 
     @DeleteMapping("/users/{id}")
