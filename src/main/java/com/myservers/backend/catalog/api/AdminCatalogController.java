@@ -1,5 +1,7 @@
 package com.myservers.backend.catalog.api;
 
+import com.myservers.backend.catalog.api.CatalogDtos.ApplicationInput;
+import com.myservers.backend.catalog.api.CatalogDtos.ApplicationRow;
 import com.myservers.backend.catalog.api.CatalogDtos.BlockChange;
 import com.myservers.backend.catalog.api.CatalogDtos.CategoryInput;
 import com.myservers.backend.catalog.api.CatalogDtos.CategoryNode;
@@ -29,6 +31,7 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
+import java.nio.file.Paths;
 import java.util.List;
 
 /** Catalog administration (API v2: real HTTP statuses, {@code {code, message}} errors). */
@@ -42,6 +45,7 @@ public class AdminCatalogController {
     private final AdminCategoriesService categories;
     private final AdminProductsService products;
     private final AdminRestrictionsService restrictions;
+    private final AdminApplicationsService applications;
     private final FilesService files;
     private final Environment env;
 
@@ -99,6 +103,18 @@ public class AdminCatalogController {
     @PostMapping("/images")
     @ResponseStatus(HttpStatus.CREATED)
     public StoredImage upload(@RequestPart(value = "file", required = false) MultipartFile file) {
+        return store(file, env.getProperty("webApplication.imagesPath"));
+    }
+
+    /** Application icons: same checks, stored where {@code /api/v1/applications/icons/{name}} serves them. */
+    @PostMapping("/applications/icons")
+    @ResponseStatus(HttpStatus.CREATED)
+    public StoredImage uploadIcon(@RequestPart(value = "file", required = false) MultipartFile file) {
+        return store(file, Paths.get(String.valueOf(env.getProperty("webApplication.imagesPath")),
+                "uploads", "applications", "icons").toString());
+    }
+
+    private StoredImage store(MultipartFile file, String folder) {
         if (file == null || file.isEmpty()) {
             throw ApiErrorException.badRequest("EMPTY_FILE", "Choose an image");
         }
@@ -106,13 +122,31 @@ public class AdminCatalogController {
             throw new ApiErrorException(HttpStatus.PAYLOAD_TOO_LARGE, "TOO_LARGE", "The image is larger than 5 MB");
         }
         try {
-            return new StoredImage(files.uploadDocument(file, env.getProperty("webApplication.imagesPath")));
+            return new StoredImage(files.uploadDocument(file, folder));
         } catch (IllegalArgumentException e) {
             throw ApiErrorException.badRequest("UNSUPPORTED_IMAGE", "Only PNG, JPEG, GIF or WebP images are accepted");
         } catch (IOException e) {
             log.error("Image upload failed", e);
             throw new ApiErrorException(HttpStatus.INTERNAL_SERVER_ERROR, "UPLOAD_FAILED", "The image could not be stored");
         }
+    }
+
+    // ---- Applications ----------------------------------------------------------------------------
+
+    @GetMapping("/applications")
+    public List<ApplicationRow> applications() {
+        return applications.list();
+    }
+
+    @PostMapping("/applications")
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApplicationRow createApplication(@RequestBody ApplicationInput input) {
+        return applications.create(input);
+    }
+
+    @PutMapping("/applications/{id}")
+    public ApplicationRow updateApplication(@PathVariable Long id, @RequestBody ApplicationInput input) {
+        return applications.update(id, input);
     }
 
     // ---- Restrictions ----------------------------------------------------------------------------

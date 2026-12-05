@@ -2,6 +2,7 @@ package com.myservers.backend.applications.services;
 
 import com.myservers.backend.applications.entities.Application;
 import com.myservers.backend.applications.repositories.ApplicationRepository;
+import com.myservers.backend.catalog.api.CatalogRules;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
@@ -52,19 +53,23 @@ public class ApplicationService {
         return applicationRepository.findById(id);
     }
 
+    /** Legacy screens. The v2 screens use {@code AdminApplicationsService}, which checks every field. */
     public Application createApplication(Application application) {
-        System.out.println("=== DEBUG: ApplicationService.createApplication ===");
-        System.out.println("Input application: " + application);
-        System.out.println("Category: " + application.getCategory());
-        System.out.println("Category type: " + (application.getCategory() != null ? application.getCategory().getClass().getName() : "null"));
-
         if (applicationRepository.existsByName(application.getName())) {
             throw new RuntimeException("Une application avec ce nom existe déjà");
         }
+        requireWebAddress(application.getDownloadUrl());
+        // The body is the entity: never let it choose the id or the download count.
+        application.setId(null);
+        application.setDownloadCount(0L);
+        return applicationRepository.save(application);
+    }
 
-        Application savedApplication = applicationRepository.save(application);
-        System.out.println("Saved application: " + savedApplication);
-        return savedApplication;
+    /** The link is shown to customers as is: refuse javascript:, data: and other non-web addresses. */
+    private static void requireWebAddress(String url) {
+        if (!CatalogRules.isWebAddress(url == null ? null : url.trim(), false)) {
+            throw new RuntimeException("Le lien de téléchargement doit commencer par https:// ou http://");
+        }
     }
 
     public Application updateApplication(Long id, Application applicationDetails) {
@@ -77,6 +82,9 @@ public class ApplicationService {
             throw new RuntimeException("Une application avec ce nom existe déjà");
         }
 
+        if (!java.util.Objects.equals(application.getDownloadUrl(), applicationDetails.getDownloadUrl())) {
+            requireWebAddress(applicationDetails.getDownloadUrl());
+        }
         application.setName(applicationDetails.getName());
         application.setDescription(applicationDetails.getDescription());
         application.setVersion(applicationDetails.getVersion());

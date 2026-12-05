@@ -1,6 +1,7 @@
 package com.myservers.backend.catalog.api;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.List;
 
@@ -37,5 +38,17 @@ public final class CatalogDtos {
     }
 
     public record BlockChange(Boolean blocked) {
+    }
+
+    /** An application offered for download; {@code active} publishes it to customers. */
+    public record ApplicationRow(Long id, String name, String description, String version, String size, String icon,
+                                 String downloadUrl, String category, boolean popular, long downloadCount,
+                                 double rating, boolean active, LocalDateTime createdAt, LocalDateTime updatedAt) {
+    }
+
+    /** {@code popular}, {@code rating} and {@code active} are kept when not given. */
+    public record ApplicationInput(String name, String description, String version, String size, String icon,
+                                   String downloadUrl, String category, Boolean popular, Double rating,
+                                   Boolean active) {
     }
 }

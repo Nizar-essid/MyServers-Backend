@@ -317,4 +317,71 @@ class AdminCatalogApiTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.userIds[0]").value(customer.getId()));
     }
+
+    // ---- Applications ----------------------------------------------------------------------------
+
+    private String app(String name, String url, String icon) {
+        return "{\"name\":\"" + name + "\",\"version\":\"1.2.0\",\"size\":\"25 MB\",\"category\":\"streaming\","
+                + "\"downloadUrl\":" + (url == null ? "null" : "\"" + url + "\"") + ","
+                + "\"icon\":" + (icon == null ? "null" : "\"" + icon + "\"") + "}";
+    }
+
+    @Test
+    void applicationsAreChecked_andTheDownloadCountCannotBeSet() throws Exception {
+        String base = "/api/v1/catalog/admin/applications";
+        String name = unique("Player");
+        long id = id(send(post(base), app(name, "https://downloads.example.com/player.apk", "icon.png").replace("{", "{\"downloadCount\":999,"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.category").value("STREAMING"))
+                .andExpect(jsonPath("$.downloadCount").value(0))
+                .andExpect(jsonPath("$.active").value(true)));
+
+        send(post(base), app(name.toUpperCase(), "https://example.com/a.apk", "icon.png"))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NAME_TAKEN"));
+        for (String url : new String[] {"javascript:alert(1)", "http://example.com/a.apk", "https:///a.apk", "https://a b"}) {
+            send(post(base), app(unique("Bad"), url, "icon.png"))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_URL"));
+        }
+        send(post(base), app(unique("NoIcon"), "https://example.com/a.apk", null))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("ICON_REQUIRED"));
+        send(post(base), app(unique("BadIcon"), "https://example.com/a.apk", "../secret.png"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_IMAGE"));
+        send(post(base), app(unique("NoVersion"), "https://example.com/a.apk", "icon.png").replace("1.2.0", " "))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VERSION_REQUIRED"));
+        send(post(base), app(unique("Rated"), "https://example.com/a.apk", "icon.png").replace("{", "{\"rating\":6,"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_RATING"));
+        send(post(base), app(unique("Kind"), "https://example.com/a.apk", "icon.png").replace("streaming", "music"))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("INVALID_TYPE"));
+
+        send(put(base + "/" + id), app(name, "https://downloads.example.com/player-2.apk", "icon.png").replace("{", "{\"active\":false,"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.downloadUrl").value("https://downloads.example.com/player-2.apk"))
+                .andExpect(jsonPath("$.active").value(false));
+        send(put(base + "/999999"), app(unique("Gone"), "https://example.com/a.apk", "icon.png"))
+                .andExpect(status().isNotFound()).andExpect(jsonPath("$.code").value("APPLICATION_NOT_FOUND"));
+        mvc.perform(get(base).header(AUTH, adminToken))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].active").value(hasItem(false)));
+    }
+
+    @Test
+    void applicationIcons_areCheckedByContent_andServedWithTheirType() throws Exception {
+        String body = mvc.perform(multipart("/api/v1/catalog/admin/applications/icons")
+                        .file(new MockMultipartFile("file", "icon.jpg", "image/jpeg", PNG)).header(AUTH, adminToken))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String name = json.readTree(body).get("name").asText();
+        assertThat(name).endsWith(".png");
+        mvc.perform(get("/api/v1/applications/icons/" + name))
+                .andExpect(status().isOk())
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().contentType("image/png"));
+        mvc.perform(multipart("/api/v1/catalog/admin/applications/icons")
+                        .file(new MockMultipartFile("file", "icon.png", "image/png", "<svg/>".getBytes())).header(AUTH, adminToken))
+                .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("UNSUPPORTED_IMAGE"));
+    }
+
+    @Test
+    void legacyApplicationEndpoint_refusesScriptLinks() throws Exception {
+        send(post("/api/v1/applications"), app(unique("Legacy"), "javascript:alert(1)", "icon.png").replace("streaming", "STREAMING"))
+                .andExpect(status().isBadRequest());
+    }
 }

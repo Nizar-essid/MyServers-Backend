@@ -17,6 +17,9 @@ public final class CatalogRules {
     public static final int MAX_DESCRIPTION = 5000;
     public static final BigDecimal MAX_PRICE = BigDecimal.valueOf(1_000_000);
     private static final int MAX_IMAGE_URL = 500;
+    /** The applications.download_url column. */
+    private static final int MAX_DOWNLOAD_URL = 550;
+    private static final int MAX_SHORT_TEXT = 40;
     /** What the upload endpoint stores: a random name with an image extension, never a path. */
     private static final Pattern STORED_FILE = Pattern.compile("^[A-Za-z0-9][A-Za-z0-9._-]{0,199}$");
 
@@ -62,12 +65,52 @@ public final class CatalogRules {
         if (Objects.equals(image, current)) {
             return image;
         }
-        boolean url = image.regionMatches(true, 0, "https://", 0, 8) && image.length() <= MAX_IMAGE_URL
-                && image.chars().noneMatch(c -> c <= ' ' || c == '"' || c == '\'' || c == '<' || c == '>');
+        boolean url = isWebAddress(image, true) && image.length() <= MAX_IMAGE_URL;
         if (!url && !STORED_FILE.matcher(image).matches()) {
             throw ApiErrorException.badRequest("INVALID_IMAGE", "Upload the image or give an https address");
         }
         return image;
+    }
+
+    /**
+     * An application's download link: an https address (a file fetched over plain http can be swapped on the
+     * way). The value already stored is accepted as it is.
+     */
+    public static String downloadUrl(String value, String current) {
+        String url = value == null ? "" : value.trim();
+        if (!url.isEmpty() && Objects.equals(url, current)) {
+            return url;
+        }
+        if (!isWebAddress(url, true) || url.length() > MAX_DOWNLOAD_URL) {
+            throw ApiErrorException.badRequest("INVALID_URL", "Give an address starting with https://");
+        }
+        return url;
+    }
+
+    /** A short required text, such as a version number or a file size. */
+    public static String shortText(String value, String requiredCode) {
+        String text = value == null ? "" : value.trim();
+        if (text.isEmpty()) {
+            throw ApiErrorException.badRequest(requiredCode, "This field is required");
+        }
+        if (text.length() > MAX_SHORT_TEXT) {
+            throw ApiErrorException.badRequest("TOO_LONG", "The text is too long");
+        }
+        return text;
+    }
+
+    /**
+     * An absolute http(s) address with a host and nothing that could close an HTML attribute; {@code httpsOnly}
+     * refuses plain http. Refuses {@code javascript:}, {@code data:} and relative links.
+     */
+    public static boolean isWebAddress(String value, boolean httpsOnly) {
+        if (value == null) {
+            return false;
+        }
+        int hostStart = value.regionMatches(true, 0, "https://", 0, 8) ? 8
+                : !httpsOnly && value.regionMatches(true, 0, "http://", 0, 7) ? 7 : -1;
+        return hostStart > 0 && value.length() > hostStart && value.charAt(hostStart) != '/'
+                && value.chars().noneMatch(c -> c <= ' ' || c == '"' || c == '\'' || c == '<' || c == '>' || c == '\\');
     }
 
     /** A category that may hold servers or products of {@code type}: it exists, has that type and no children. */

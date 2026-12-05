@@ -217,9 +217,7 @@ public class Application {
 
     @PreUpdate
     public void preUpdate() {
-        if (this.updatedAt == null) {
-            this.updatedAt = LocalDateTime.now();
-        }
+        this.updatedAt = LocalDateTime.now();
     }
 
     @Override

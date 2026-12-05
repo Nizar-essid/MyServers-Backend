@@ -2,7 +2,7 @@ package com.myservers.backend.applications.controllers;
 
 import com.myservers.backend.applications.entities.Application;
 import com.myservers.backend.applications.services.ApplicationService;
-import com.myservers.backend.applications.services.FileUploadService;
+import com.myservers.backend.files.services.FilesService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.env.Environment;
 import org.springframework.core.io.Resource;
@@ -30,7 +30,7 @@ public class ApplicationController {
     private ApplicationService applicationService;
 
     @Autowired
-    private FileUploadService fileUploadService;
+    private FilesService filesService;
 @Autowired
 private Environment env;
     @GetMapping
@@ -148,7 +148,9 @@ private Environment env;
     @PostMapping("/upload-icon")
     public ResponseEntity<Map<String, String>> uploadIcon(@RequestParam("file") MultipartFile file, HttpServletRequest request) {
         try {
-            String filename = fileUploadService.uploadImage(file,env.getProperty("webApplication.imagesPath"));
+            // Checked by content (PNG, JPEG, GIF, WebP), stored under a random name with the detected extension.
+            String filename = filesService.uploadDocument(file,
+                    Paths.get(String.valueOf(env.getProperty("webApplication.imagesPath")), "uploads", "applications", "icons").toString());
             Map<String, String> response = new HashMap<>();
             response.put("imagePath", filename);
             response.put("message", "Image uploadée avec succès");
@@ -158,6 +160,21 @@ private Environment env;
             response.put("error", "Erreur lors de l'upload de l'image: " + e.getMessage());
             return ResponseEntity.badRequest().body(response);
         }
+    }
+
+    /** Uploads keep the extension of the type detected from their content. */
+    private static MediaType iconType(String filename) {
+        String name = filename.toLowerCase(java.util.Locale.ROOT);
+        if (name.endsWith(".png")) {
+            return MediaType.IMAGE_PNG;
+        }
+        if (name.endsWith(".gif")) {
+            return MediaType.IMAGE_GIF;
+        }
+        if (name.endsWith(".webp")) {
+            return MediaType.parseMediaType("image/webp");
+        }
+        return MediaType.IMAGE_JPEG;
     }
 
     @org.springframework.security.access.prepost.PreAuthorize("permitAll()")
@@ -174,7 +191,8 @@ private Environment env;
             if (resource.exists() && resource.isReadable()) {
                 return ResponseEntity.ok()
                     .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"" + resource.getFilename() + "\"")
-                    .contentType(MediaType.IMAGE_JPEG)
+                    .header("X-Content-Type-Options", "nosniff")
+                    .contentType(iconType(filename))
                     .body(resource);
             } else {
                 return ResponseEntity.notFound().build();
