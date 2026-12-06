@@ -3,6 +3,8 @@ package com.myservers.backend.migrations;
 import com.myservers.backend.notifications.enums.NotificationType;
 import com.myservers.backend.notifications.repositories.NotificationRepository;
 import com.myservers.backend.security.auth.entities.Admin;
+import com.myservers.backend.security.auth.entities.Role;
+import com.myservers.backend.security.auth.entities.User;
 import com.myservers.backend.security.auth.repositories.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
@@ -47,7 +49,10 @@ class ExistingDatabaseMigrationTests {
                                 "(4, 'User', 'old@example.com', 'Old', 'C', 'x', 0, 1, 0, 0, 'USER', NOW())," +
                                 "(5, 'Admin', 'old-admin@example.com', 'Old', 'A', 'x', 0, 1, 0, 0, 'ADMIN', NOW())," +
                                 "(6, 'User', 'promoted@example.com', 'Pro', 'M', 'x', 0, 1, 0, 0, 'ADMIN', NOW())",
+                        // Counters behind the rows (V10): Hibernate would hand out 2 for an account, 1 for a purchase.
                         "UPDATE users_seq SET next_val = 51",
+                        "INSERT INTO subscriptions (id_subscription, verification_code, state, purchaser_id_user, date_creation) VALUES " +
+                                "(120, 'v', 'COMPLETED', 1, NOW())",
                         "INSERT INTO user_balances (user_id, balance, total_deposited, total_spent, is_active, last_updated) VALUES (1, 99, 99, 0, 1, NOW())",
                         // A notification delivered twice to the same account.
                         "INSERT INTO notifications (id, title, content, type, display_type, target_type, created_at, expires_at) VALUES " +
@@ -76,7 +81,7 @@ class ExistingDatabaseMigrationTests {
     void existingDatabaseIsBaselinedThenMigrated() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class);
-        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
         // V8: password links replace the reset tokens kept in clear next to each account.
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
                 + " AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password_reset_token'", Integer.class)).isZero();
@@ -142,6 +147,20 @@ class ExistingDatabaseMigrationTests {
         // Every account loads, as the users screen, the dashboard and the notifications do.
         assertThat(userRepository.findAll()).extracting(u -> u.getId() + ":" + (u instanceof Admin ? "admin" : "customer"))
                 .containsExactlyInAnyOrder("1:customer", "2:customer", "3:admin", "4:customer", "5:admin", "6:admin");
+    }
+
+    @Test
+    void newAccountsAndPurchasesGetNumbersNotInUse() {
+        assertThat(jdbc.queryForObject("SELECT next_val FROM users_seq", Long.class)).isEqualTo(6 + 51L);
+        assertThat(jdbc.queryForObject("SELECT next_val FROM subscriptions_seq", Long.class)).isEqualTo(120 + 51L);
+
+        Integer id = userRepository.save(User.builder().email("new@example.com").firstname("New").password("x")
+                .role(Role.USER).state(true).balance(java.math.BigDecimal.ZERO).date_creation(new java.util.Date()).build()).getId();
+        try {
+            assertThat(id).isGreaterThan(6);
+        } finally {
+            jdbc.update("DELETE FROM users WHERE id = ?", id);
+        }
     }
 
     @Test
