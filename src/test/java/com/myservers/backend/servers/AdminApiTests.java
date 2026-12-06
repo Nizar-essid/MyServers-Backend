@@ -80,7 +80,20 @@ class AdminApiTests {
                 .andExpect(jsonPath("$.current.revenue").value(greaterThanOrEqualTo(45.0)))
                 .andExpect(jsonPath("$.current.profit").value(greaterThanOrEqualTo(15.0)))
                 .andExpect(jsonPath("$.salesByDay.length()").value(7))
-                .andExpect(jsonPath("$.customers.total").value(greaterThanOrEqualTo(1)));
+                .andExpect(jsonPath("$.customers.total").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.queues.outOfStock").value(greaterThanOrEqualTo(1)));
+    }
+
+    @Test
+    void queuesAreServedAloneForTheMenuCounters() throws Exception {
+        // The test server's only code is sold: it counts as out of stock, not as low.
+        mvc.perform(get("/api/v1/servers/admin/dashboard/queues").header("Authorization", adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.outOfStock").value(greaterThanOrEqualTo(1)))
+                .andExpect(jsonPath("$.lowStock").isNumber())
+                .andExpect(jsonPath("$.onDemandPending").isNumber())
+                .andExpect(jsonPath("$.quotesPending").isNumber());
+        mvc.perform(get("/api/v1/servers/admin/dashboard/queues").header("Authorization", customerToken)).andExpect(status().isForbidden());
     }
 
     @Test

@@ -47,6 +47,12 @@ public class AdminApiController {
         return dashboardService.build(days);
     }
 
+    /** Only the work queues: the administration polls this for the counters in its menu. */
+    @GetMapping("/dashboard/queues")
+    public AdminDashboardService.Queues queues() {
+        return dashboardService.queues();
+    }
+
     @GetMapping("/purchases")
     @Transactional(readOnly = true)
     public List<AdminPurchase> purchases() {

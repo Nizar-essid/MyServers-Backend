@@ -66,7 +66,9 @@ public class AdminDashboardService {
     public record RecentSale(Long purchaseId, String customer, String serverName, Integer durationMonths, BigDecimal amount, Date date) {
     }
 
-    public record Queues(long onDemandPending, long quotesPending, long unpaidTopUps, BigDecimal unpaidTopUpsAmount, long reservationsPending) {
+    /** Work waiting for an administrator; also served alone, light enough to poll, for the menu's counters. */
+    public record Queues(long onDemandPending, long quotesPending, long unpaidTopUps, BigDecimal unpaidTopUpsAmount, long reservationsPending,
+                         long outOfStock, long lowStock) {
     }
 
     public record Customers(long total, long active, long newInPeriod, BigDecimal balancesTotal) {
@@ -95,15 +97,16 @@ public class AdminDashboardService {
                         && !r.getProcessedDate().before(previousFrom))
                 .toList();
 
+        List<StockLine> stock = stock();
         return new Dashboard(
                 span,
                 period(current, approved.stream().filter(r -> !r.getProcessedDate().before(currentFrom)).toList()),
                 period(previous, approved.stream().filter(r -> r.getProcessedDate().before(currentFrom)).toList()),
                 customers(currentFrom),
-                queues(),
+                queues(stock),
                 salesByDay(current, today, span),
                 topServers(current),
-                stock(),
+                stock,
                 recentSales());
     }
 
@@ -135,7 +138,14 @@ public class AdminDashboardService {
         return new Customers(customers.size(), active, recent, balances);
     }
 
-    private Queues queues() {
+    @Transactional(readOnly = true)
+    public Queues queues() {
+        return queues(stock());
+    }
+
+    private Queues queues(List<StockLine> stock) {
+        long outOfStock = stock.stream().filter(line -> line.available() == 0).count();
+        long lowStock = stock.stream().filter(line -> line.available() > 0 && line.low()).count();
         BigDecimal unpaid = balanceChangeHistoryRepository.sumUnpaidAmounts();
         long quotesPending = quoteRequestRepository.findAll().stream().filter(q -> q.getStatus() == QuoteRequestStatus.PENDING).count();
         return new Queues(
@@ -143,7 +153,9 @@ public class AdminDashboardService {
                 quotesPending,
                 balanceChangeHistoryRepository.countUnpaidChanges(),
                 Money.of(unpaid),
-                subscriptionRepository.findByState(SubscrptionState.INPROCESS).size());
+                subscriptionRepository.findByState(SubscrptionState.INPROCESS).size(),
+                outOfStock,
+                lowStock);
     }
 
     private List<DayPoint> salesByDay(List<Subscription> sales, LocalDate today, int span) {
