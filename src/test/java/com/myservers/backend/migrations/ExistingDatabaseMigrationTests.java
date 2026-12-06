@@ -2,6 +2,8 @@ package com.myservers.backend.migrations;
 
 import com.myservers.backend.notifications.enums.NotificationType;
 import com.myservers.backend.notifications.repositories.NotificationRepository;
+import com.myservers.backend.security.auth.entities.Admin;
+import com.myservers.backend.security.auth.repositories.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -40,7 +42,11 @@ class ExistingDatabaseMigrationTests {
                         "INSERT INTO users (id, dtype, email, firstname, lastname, password, balance, state, mfa_enabled, telephone, role, date_creation) VALUES " +
                                 "(1, '', 'ada@example.com', 'Ada', 'L', 'x', 12.3, 1, 0, 0, 'USER', NOW())," +
                                 "(2, '', 'bob@example.com', 'Bob', 'K', 'x', 0.1, 1, 0, 0, 'USER', NOW())," +
-                                "(3, 'ADMIN', 'admin@example.com', 'Ad', 'Min', 'x', 0, 1, 0, 0, 'ADMIN', NOW())",
+                                "(3, 'ADMIN', 'admin@example.com', 'Ad', 'Min', 'x', 0, 1, 0, 0, 'ADMIN', NOW())," +
+                                // Written by an older backend: the entity's default type names (V9).
+                                "(4, 'User', 'old@example.com', 'Old', 'C', 'x', 0, 1, 0, 0, 'USER', NOW())," +
+                                "(5, 'Admin', 'old-admin@example.com', 'Old', 'A', 'x', 0, 1, 0, 0, 'ADMIN', NOW())," +
+                                "(6, 'User', 'promoted@example.com', 'Pro', 'M', 'x', 0, 1, 0, 0, 'ADMIN', NOW())",
                         "UPDATE users_seq SET next_val = 51",
                         "INSERT INTO user_balances (user_id, balance, total_deposited, total_spent, is_active, last_updated) VALUES (1, 99, 99, 0, 1, NOW())",
                         // A notification delivered twice to the same account.
@@ -62,6 +68,7 @@ class ExistingDatabaseMigrationTests {
 
     @Autowired private JdbcTemplate jdbc;
     @Autowired private NotificationRepository notificationRepository;
+    @Autowired private UserRepository userRepository;
     @Autowired private com.myservers.backend.users.services.WalletService walletService;
     @Autowired private com.myservers.backend.servers.repositories.CodeRepository codeRepository;
 
@@ -69,7 +76,7 @@ class ExistingDatabaseMigrationTests {
     void existingDatabaseIsBaselinedThenMigrated() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class);
-        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6", "7", "8");
+        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6", "7", "8", "9");
         // V8: password links replace the reset tokens kept in clear next to each account.
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
                 + " AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password_reset_token'", Integer.class)).isZero();
@@ -91,7 +98,7 @@ class ExistingDatabaseMigrationTests {
     void balancesBecomeExactAndOpenTheLedger() {
         assertThat(jdbc.queryForObject("SELECT balance FROM users WHERE id = 1", java.math.BigDecimal.class)).isEqualByComparingTo("12.300");
         assertThat(jdbc.queryForObject("SELECT balance FROM users WHERE id = 2", java.math.BigDecimal.class)).isEqualByComparingTo("0.100");
-        assertThat(jdbc.queryForList("SELECT user_id FROM wallet_entries WHERE kind = 'OPENING' ORDER BY user_id", Integer.class))
+        assertThat(jdbc.queryForList("SELECT user_id FROM wallet_entries WHERE kind = 'OPENING' AND user_id <= 3 ORDER BY user_id", Integer.class))
                 .containsExactly(1, 2);
         assertThat(jdbc.queryForObject("SELECT amount FROM wallet_entries WHERE user_id = 1", java.math.BigDecimal.class))
                 .isEqualByComparingTo("12.3");
@@ -126,6 +133,15 @@ class ExistingDatabaseMigrationTests {
     @Test
     void legacyBalanceMirrorShowsTheRealBalance() {
         assertThat(jdbc.queryForObject("SELECT balance FROM user_balances WHERE user_id = 1", Double.class)).isEqualTo(12.3);
+    }
+
+    @Test
+    void accountsWithAnOldTypeNameCanBeReadAgain() {
+        assertThat(jdbc.queryForList("SELECT CONCAT(id, ':', dtype) FROM users ORDER BY id", String.class))
+                .containsExactly("1:", "2:", "3:ADMIN", "4:", "5:ADMIN", "6:ADMIN");
+        // Every account loads, as the users screen, the dashboard and the notifications do.
+        assertThat(userRepository.findAll()).extracting(u -> u.getId() + ":" + (u instanceof Admin ? "admin" : "customer"))
+                .containsExactlyInAnyOrder("1:customer", "2:customer", "3:admin", "4:customer", "5:admin", "6:admin");
     }
 
     @Test
