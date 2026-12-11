@@ -130,6 +130,22 @@ class CustomerSelfServiceApiTests {
         assertThat(group).isPositive();
     }
 
+    @Test
+    void theWelcomeGuideIsShownUntilTheAccountHasSeenIt_customersAndAdminsAlike() throws Exception {
+        mvc.perform(post("/api/v1/me/onboarding")).andExpect(status().isForbidden());
+
+        for (String token : new String[] {customerToken, adminToken}) {
+            mvc.perform(get("/api/v1/me").header(AUTH, token)).andExpect(jsonPath("$.onboarded").value(false));
+            mvc.perform(post("/api/v1/me/onboarding").header(AUTH, token)).andExpect(status().isNoContent());
+            mvc.perform(get("/api/v1/me").header(AUTH, token)).andExpect(jsonPath("$.onboarded").value(true));
+        }
+
+        // Seeing it again (another tab, another device) keeps the first date.
+        Date first = userRepository.findById(customer.getId()).orElseThrow().getOnboardedAt();
+        mvc.perform(post("/api/v1/me/onboarding").header(AUTH, customerToken)).andExpect(status().isNoContent());
+        assertThat(userRepository.findById(customer.getId()).orElseThrow().getOnboardedAt()).isEqualTo(first);
+    }
+
     // ---- Notifications ---------------------------------------------------------------------------
 
     @Test

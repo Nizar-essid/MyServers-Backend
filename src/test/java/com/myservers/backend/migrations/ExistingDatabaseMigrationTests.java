@@ -81,7 +81,9 @@ class ExistingDatabaseMigrationTests {
     void existingDatabaseIsBaselinedThenMigrated() {
         List<String> versions = jdbc.queryForList(
                 "SELECT version FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank", String.class);
-        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6", "7", "8", "9", "10");
+        assertThat(versions).startsWith("1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11");
+        // V11: accounts already there have not seen the welcome guide yet.
+        assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM users WHERE onboarded_at IS NOT NULL", Integer.class)).isZero();
         // V8: password links replace the reset tokens kept in clear next to each account.
         assertThat(jdbc.queryForObject("SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE()"
                 + " AND TABLE_NAME = 'users' AND COLUMN_NAME = 'password_reset_token'", Integer.class)).isZero();

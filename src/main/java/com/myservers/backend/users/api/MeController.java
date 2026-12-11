@@ -8,6 +8,7 @@ import com.myservers.backend.notifications.enums.NotificationDisplayType;
 import com.myservers.backend.notifications.repositories.NotificationRecipientRepository;
 import com.myservers.backend.notifications.services.NotificationAudience;
 import com.myservers.backend.security.auth.entities.User;
+import com.myservers.backend.security.auth.repositories.UserRepository;
 import com.myservers.backend.security.config.JwtService;
 import com.myservers.backend.servers.services.DiscountsService;
 import com.myservers.backend.servers.services.ServerAccessService;
@@ -47,8 +48,10 @@ public class MeController {
     public record Access(boolean servers, boolean shop) {
     }
 
+    /** {@code onboarded}: false until the account has seen the welcome guide once. */
     public record Profile(Integer id, String firstname, String lastname, String email, String telephone, String role,
-                          BigDecimal balance, BigDecimal discountPercentage, boolean twoFactor, Access access) {
+                          BigDecimal balance, BigDecimal discountPercentage, boolean twoFactor, Access access,
+                          boolean onboarded) {
     }
 
     public record NotificationRow(Long id, String title, String content, String type, String link, Date createdAt,
@@ -65,6 +68,7 @@ public class MeController {
     private final NotificationAudience audience;
     private final NotificationRecipientRepository recipients;
     private final LiveUpdates live;
+    private final UserRepository users;
 
     @GetMapping
     public Profile profile() {
@@ -73,7 +77,21 @@ public class MeController {
         return new Profile(user.getId(), user.getFirstname(), user.getLastname(), user.getEmail(),
                 user.getTelephone() > 0 ? String.valueOf(user.getTelephone()) : null,
                 user.getRole() != null ? user.getRole().name() : null, Money.of(user.getBalance()), discount,
-                user.isMfaEnabled(), new Access(serverAccess.hasServerAccess(user), shopAccess.hasShopAccess(user)));
+                user.isMfaEnabled(), new Access(serverAccess.hasServerAccess(user), shopAccess.hasShopAccess(user)),
+                user.getOnboardedAt() != null);
+    }
+
+    /** The welcome guide was seen, finished or skipped: it is not shown again. Repeating the call changes nothing. */
+    @PostMapping("/onboarding")
+    @Transactional
+    public ResponseEntity<Void> onboarded() {
+        users.findById(jwtService.getUser().getId()).ifPresent(user -> {
+            if (user.getOnboardedAt() == null) {
+                user.setOnboardedAt(new Date());
+                users.save(user);
+            }
+        });
+        return ResponseEntity.noContent().build();
     }
 
     /**

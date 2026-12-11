@@ -44,6 +44,9 @@ public class User implements UserDetails {
     /** Set when an administrator deletes the account: kept for the history, never signs in again. */
     @Column(name = "deleted_at")
     private Date deletedAt;
+    /** When the account saw (or skipped) the welcome guide shown on its first sign-in; null until then. */
+    @Column(name = "onboarded_at")
+    private Date onboardedAt;
     /** Sum of the account's wallet entries, in dinars with millimes; changed only by WalletService. */
     @Column(nullable = false, precision = 14, scale = 3)
     @Builder.Default
